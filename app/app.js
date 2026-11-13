@@ -12,8 +12,8 @@ import {
 const KEY = 'lift.v1';
 const EMPTY = () => ({
   custom: [], routines: [], workouts: [], active: null,
-  // Routines outside the rotation (Paul, 2026-11-13): Claude's home abs and the like. Starting one
-  // never moves the rotation, never counts as a gym day and never ticks the to-do's gym task.
+  // Routines outside the rotation (Paul, 2026-11-13): Claude's home abs and the like. One never moves
+  // the rotation, but it does count as that day's workout: home instead of the gym (ticks the to-do).
   extras: [], restFor: {}, settings: { unit: 'kg', rest: 90 }, lastBackup: null,
   // Gym days Monday-first, and a routine picked by hand to go next (cleared when one is finished).
   plan: { days: [true, false, true, false, true, false, false], pick: null },
@@ -101,8 +101,6 @@ const rangeText = (lo, hi) => (lo ? `${lo}–${hi}` : '');
 // Reps or time for an item without a rep range (an extra's "15 reps", "40 s").
 const targetText = (it) => (it.seconds ? `${it.seconds} s` : it.lo ? `${it.lo === it.hi ? it.lo : `${it.lo}–${it.hi}`} reps` : '');
 const itemSets = (it, lo, hi) => (lo ? `${it.sets} × ${rangeText(lo, hi)}` : it.target ? `${it.sets} × ${it.target}` : `${it.sets} set${it.sets === 1 ? '' : 's'}`);
-// Workouts that count for the rotation and gym days: extras do not.
-const gymWorkouts = () => db.workouts.filter((w) => !w.extraId);
 // The weight to lift next time for one exercise: from its last session, lower after a break
 // of two weeks or more, then climbing back. Without a rep range only a break gives a number.
 function nextFor(exId, lo, hi, done = doneWorkouts(), now = Date.now()) {
@@ -1093,11 +1091,11 @@ VIEWS.today = () => {
   const r = next();
   const i = list.indexOf(r);
   const done = doneWorkouts();
-  const when = whenText(nextGymDay(db.plan.days, gymWorkouts(), now));
+  const when = whenText(nextGymDay(db.plan.days, db.workouts, now));
   const ups = r.items.filter((it) => { const [lo, hi] = rangeOf(it); return nextFor(it.exId, lo, hi, done)?.up; }).length;
   const last = done.find((w) => w.routineId && list.some((x) => x.id === w.routineId));
   const gymDays = db.plan.days.filter(Boolean).length;
-  const thisWeek = new Set(gymWorkouts().filter((w) => weekStart(w.start) === weekStart(now)).map((w) => startOfDay(w.start))).size;
+  const thisWeek = new Set(db.workouts.filter((w) => weekStart(w.start) === weekStart(now)).map((w) => startOfDay(w.start))).size;
   const sub = [`${r.items.length} exercise${r.items.length === 1 ? '' : 's'}`, when, ups ? `<span class="accent">${ups} going up</span>` : ''].filter(Boolean).join(' · ');
   return `${head}<div class="pad">
     ${resume}
@@ -1173,7 +1171,7 @@ function extrasHtml() {
         <p class="routine-ex">${esc(x.items.map((it) => getEx(it.exId).name).join(', ')) || 'No exercises yet'}</p>
         <button class="btn soft block" data-xstart>Start ${esc(x.name)}</button>
       </div>`).join('')}
-    <p class="hint">Start these any time. They never move the rotation or count as a gym day.</p>`;
+    <p class="hint">Do one instead of the gym: it counts as that day's workout, and your next gym routine stays next.</p>`;
 }
 function startExtra(x) { startWorkout({ name: x.name, items: x.items, extraId: x.id }); }
 
@@ -1988,7 +1986,7 @@ const ymd = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${Strin
 function hubSummary() {
   const done = doneWorkouts();
   const r = next();
-  const nd = nextGymDay(db.plan.days, gymWorkouts());
+  const nd = nextGymDay(db.plan.days, db.workouts);
   return {
     next: r ? { name: r.name, items: r.items.map((it) => {
       const [lo, hi] = rangeOf(it);
