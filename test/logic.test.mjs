@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtClock, fmtDuration, parseTime, parseNum, e1rm, bests, prsFor, previousSets, weekStart, weeklyCounts, streakWeeks, progression, fmtW } from '../app/logic.js';
-import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor } from '../app/logic.js';
+import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend } from '../app/logic.js';
 
 const DAY = 86400000;
 const wk = (id, start, exId, sets) => ({ id, name: id, start, end: start + 3600000, exercises: [{ exId, note: '', sets }] });
@@ -257,4 +257,15 @@ test('heart rate per exercise uses the ticks', () => {
   const s = [[0, 90], [50000, 130], [100000, 150], [400000, 100]];
   const ex = [{ exId: 'a', sets: [{ at: 60000 }, { at: 100000 }] }, { exId: 'b', sets: [{}] }];
   assert.deepEqual(hrPerExercise(s, ex), { a: { avg: Math.round((90 + 130 + 150) / 3), max: 150 } });
+});
+
+test('paul-hub: nothing goes out by itself from an empty phone, or again after a refusal', () => {
+  const one = [{ id: 'a' }], hub = { hub: 'abcdefgh23456789' };
+  assert.equal(autoSend({ workouts: [], settings: hub, sync: {} }), false);
+  assert.equal(autoSend({ workouts: [], settings: hub, sync: { dirty: true } }), false);
+  assert.equal(autoSend({ settings: hub }), false);
+  assert.equal(autoSend({ workouts: one, settings: {}, sync: {} }), false);
+  assert.equal(autoSend({ workouts: one, settings: hub }), true);
+  assert.equal(autoSend({ workouts: one, settings: hub, sync: { held: 1 } }), false);
+  assert.equal(autoSend({ workouts: [...one, { id: 'b' }], settings: hub, sync: { held: 1 } }), true);
 });

@@ -550,3 +550,11 @@ export function hrPerExercise(samples, exercises) {
   }
   return out;
 }
+
+// ---------- paul-hub safety ----------
+// Lift sends by itself only when that cannot cost the backup paul-hub keeps: never from a phone with
+// no workouts, and after paul-hub refused a backup not again until the workouts here change.
+export function autoSend(db) {
+  const n = Array.isArray(db?.workouts) ? db.workouts.length : 0;
+  return !!db?.settings?.hub && n > 0 && db.sync?.held !== n;
+}

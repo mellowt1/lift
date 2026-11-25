@@ -3,7 +3,7 @@ import {
   uid, toUnit, fromUnit, fmtNum, fmtW, fmtBig, fmtClock, fmtDuration, parseTime, parseNum, e1rm, isWork,
   workoutVolume, workoutSetCount, bests, prsFor, PR_LABEL, previousSets, weeklyCounts, streakWeeks, progression, weekStart,
   RANGES, DEFAULT_RANGE, stepFor, suggest, plan, sessionsOf, warmups, hrStats, hrPerExercise, cardioSpans, HR_V, muscleWeek, nextRoutine, nextGymDay, dayIndex, startOfDay,
-  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory,
+  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend,
 } from './logic.js';
 
 // ---------- storage ----------
@@ -1974,6 +1974,7 @@ function takeCode() {
   const fromLink = (params.get('c') || '').trim().toLowerCase();
   if (CODE_RE.test(fromLink)) {
     db.settings.hub = fromLink;
+    persist(); // kept even when there is nothing to send yet
     params.delete('c');
     const rest = params.toString();
     history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
@@ -1981,7 +1982,7 @@ function takeCode() {
   }
   if (db.settings.hub) return;
   for (const k of ['todo.code', 'morning.code']) {
-    try { const c = JSON.parse(localStorage.getItem(k)); if (CODE_RE.test(c || '')) { db.settings.hub = c; return; } } catch {}
+    try { const c = JSON.parse(localStorage.getItem(k)); if (CODE_RE.test(c || '')) { db.settings.hub = c; persist(); return; } } catch {}
   }
 }
 
@@ -2017,7 +2018,7 @@ function markDirty() {
 }
 
 function syncSoon(wait = 2500) {
-  if (!db.settings.hub) return;
+  if (!autoSend(db)) return;
   markDirty();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncHub, wait);
@@ -2026,7 +2027,10 @@ function syncSoon(wait = 2500) {
 async function syncHub() {
   clearTimeout(syncTimer);
   const code = db.settings.hub;
-  if (!code || !navigator.onLine) return false;
+  syncHub.refused = false;
+  // A phone with no workouts sends nothing: its empty backup would replace the one paul-hub keeps.
+  const count = db.workouts.length;
+  if (!code || !count || !navigator.onLine) return false;
   const { active, sync, settings, ...data } = db;
   const backup = { app: 'lift', version: 2, exported: new Date().toISOString(), ...data, settings: { ...settings, hub: undefined } };
   markDirty();
@@ -2035,7 +2039,19 @@ async function syncHub() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: hubSummary(), backup }),
     });
-    const out = await res.json().catch(() => ({}));
+    const out = (await res.json().catch(() => null)) || {};
+    if (res.status === 409) {
+      // paul-hub keeps the backup it has when this phone holds fewer workouts. Everything here stays;
+      // say it once, and do not send by itself again until the workouts here change.
+      const first = db.sync?.held !== count;
+      const error = Number.isFinite(out.stored) ? `paul-hub has ${out.stored} workouts, this phone ${count}. Nothing was sent.` : 'paul-hub has more workouts than this phone. Nothing was sent.';
+      db.sync = { ...db.sync, dirty: false, error, held: count };
+      syncHub.refused = true;
+      persist();
+      if (cur().view === 'profile') rerender();
+      if (first) toast(error);
+      return false;
+    }
     db.sync = res.ok ? { at: Date.now(), dirty: false, error: null } : { ...db.sync, dirty: true, error: res.status === 404 ? 'That code is not known to paul-hub' : `paul-hub said ${res.status}` };
     persist();
     if (cur().view === 'profile') rerender();
@@ -2078,10 +2094,14 @@ $('#view').addEventListener('click', async (e) => {
     db.sync = {};
     save();
     const ok = await syncHub();
-    toast(ok ? 'Connected to paul-hub' : 'Saved. Sending when paul-hub answers.');
+    toast(ok ? 'Connected to paul-hub' : !db.workouts.length ? 'Saved. No workouts to send yet.' : syncHub.refused ? db.sync.error : 'Saved. Sending when paul-hub answers.');
     rerender();
   }
-  if (t.closest('[data-hubsend]')) { const ok = await syncHub(); toast(ok ? `Sent${ok.xp ? ` · Strength XP for ${ok.xp} gym day${ok.xp === 1 ? '' : 's'}` : ''}` : 'Could not reach paul-hub'); }
+  if (t.closest('[data-hubsend]')) {
+    if (!db.workouts.length) { toast('No workouts to send yet'); return; }
+    const ok = await syncHub();
+    toast(ok ? `Sent${ok.xp ? ` · Strength XP for ${ok.xp} gym day${ok.xp === 1 ? '' : 's'}` : ''}` : syncHub.refused ? db.sync.error : 'Could not reach paul-hub');
+  }
   if (t.closest('[data-hubforget]')) {
     if (await confirmBox('Disconnect paul-hub?', 'Lift stops sending. What paul-hub already has stays there.', 'Disconnect', true)) {
       db.settings.hub = null; db.sync = {}; save(); rerender();
