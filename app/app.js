@@ -33,9 +33,13 @@ function load() {
 }
 let db = load();
 let saveTimer = 0;
+// Writes the record as it is now; false when the phone refuses.
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch { return false; }
+}
 function save() {
   clearTimeout(saveTimer);
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('Could not save on this device'); }
+  if (!persist()) toast('Could not save on this device');
   // Set by set during a workout stays on the phone; the hub hears once it is finished.
   if (!db.active) syncSoon();
 }
@@ -2005,9 +2009,16 @@ function hubSummary() {
   };
 }
 
+// "Changes waiting" goes to storage too, so a send that fails or never starts is tried again on the next launch.
+function markDirty() {
+  if (db.sync?.dirty) return;
+  db.sync = { ...db.sync, dirty: true };
+  persist();
+}
+
 function syncSoon(wait = 2500) {
   if (!db.settings.hub) return;
-  db.sync = { ...db.sync, dirty: true };
+  markDirty();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncHub, wait);
 }
@@ -2018,6 +2029,7 @@ async function syncHub() {
   if (!code || !navigator.onLine) return false;
   const { active, sync, settings, ...data } = db;
   const backup = { app: 'lift', version: 2, exported: new Date().toISOString(), ...data, settings: { ...settings, hub: undefined } };
+  markDirty();
   try {
     const res = await fetch(`${HUB}/api/lift/${code}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2025,11 +2037,12 @@ async function syncHub() {
     });
     const out = await res.json().catch(() => ({}));
     db.sync = res.ok ? { at: Date.now(), dirty: false, error: null } : { ...db.sync, dirty: true, error: res.status === 404 ? 'That code is not known to paul-hub' : `paul-hub said ${res.status}` };
-    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+    persist();
     if (cur().view === 'profile') rerender();
     return res.ok ? out : false;
   } catch {
     db.sync = { ...db.sync, dirty: true };
+    persist();
     return false;
   }
 }
