@@ -558,3 +558,47 @@ export function autoSend(db) {
   const n = Array.isArray(db?.workouts) ? db.workouts.length : 0;
   return !!db?.settings?.hub && n > 0 && db.sync?.held !== n;
 }
+
+// ---------- restore ----------
+// Is this a Lift backup that can be read in full? One broken workout turns the whole backup down:
+// nothing half-read goes into the record.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const hasId = (x) => isObj(x) && (typeof x.id === 'string' || typeof x.id === 'number') && x.id !== '';
+export function backupOk(data) {
+  if (!isObj(data) || !Array.isArray(data.workouts) || !Array.isArray(data.routines)) return false;
+  const lists = ['custom', 'extras'].every((k) => data[k] == null || (Array.isArray(data[k]) && data[k].every(hasId)));
+  const routine = (r) => hasId(r) && typeof r.name === 'string' && Array.isArray(r.items) && r.items.every((it) => isObj(it) && it.exId != null);
+  const workout = (w) => hasId(w) && typeof w.name === 'string' && Number.isFinite(w.start) && Number.isFinite(w.end) && Array.isArray(w.exercises)
+    && w.exercises.every((x) => isObj(x) && x.exId != null && Array.isArray(x.sets) && x.sets.every(isObj));
+  return lists && data.routines.every(routine) && (data.extras || []).every(routine) && data.workouts.every(workout);
+}
+
+// A backup laid into what the phone has. Nothing on the phone is removed or changed: workouts,
+// routines, extras and own exercises missing here are added (a workout counts as here by its id, or
+// by the same start minute and name, like the Hevy import). Settings and gym days come from the
+// backup only when the phone has no workouts (and, for gym days, no routines) of its own. The
+// paul-hub code, the running workout and the sync state always stay the phone's.
+export function mergeBackup(local, data) {
+  const key = (w) => Math.round(w.start / 60000) + '|' + w.name;
+  const fresh = (mine, theirs) => { const have = new Set((mine || []).map((x) => x.id)); return (theirs || []).filter((x) => !have.has(x.id)); };
+  const ids = new Set(local.workouts.map((w) => w.id)), keys = new Set(local.workouts.map(key));
+  const workouts = data.workouts.filter((w) => !ids.has(w.id) && !keys.has(key(w)));
+  const routines = fresh(local.routines, data.routines), extras = fresh(local.extras, data.extras), custom = fresh(local.custom, data.custom);
+  const empty = !local.workouts.length;
+  const theirs = isObj(data.settings) ? data.settings : {};
+  const days = isObj(data.plan) && Array.isArray(data.plan.days) && data.plan.days.length === 7;
+  return {
+    added: { workouts: workouts.length, routines: routines.length, extras: extras.length, custom: custom.length },
+    db: {
+      ...local,
+      workouts: [...local.workouts, ...workouts],
+      routines: [...local.routines, ...routines],
+      extras: [...(local.extras || []), ...extras],
+      custom: [...(local.custom || []), ...custom],
+      restFor: { ...(isObj(data.restFor) ? data.restFor : {}), ...local.restFor },
+      settings: empty ? { ...local.settings, ...theirs, hub: local.settings.hub } : { ...theirs, ...local.settings },
+      plan: empty && !local.routines.length && days ? { ...local.plan, ...data.plan } : local.plan,
+      lastBackup: local.lastBackup ?? (Number.isFinite(data.lastBackup) ? data.lastBackup : null),
+    },
+  };
+}

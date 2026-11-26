@@ -3,7 +3,7 @@ import {
   uid, toUnit, fromUnit, fmtNum, fmtW, fmtBig, fmtClock, fmtDuration, parseTime, parseNum, e1rm, isWork,
   workoutVolume, workoutSetCount, bests, prsFor, PR_LABEL, previousSets, weeklyCounts, streakWeeks, progression, weekStart,
   RANGES, DEFAULT_RANGE, stepFor, suggest, plan, sessionsOf, warmups, hrStats, hrPerExercise, cardioSpans, HR_V, muscleWeek, nextRoutine, nextGymDay, dayIndex, startOfDay,
-  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend,
+  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup,
 } from './logic.js';
 
 // ---------- storage ----------
@@ -1861,6 +1861,7 @@ VIEWS.profile = () => {
     <div class="card settings">
       <p class="set-note">Your workouts live on this phone only. Export a backup now and then, and after big sessions.</p>
       <div class="row2"><button class="btn soft" data-export>Export</button><button class="btn soft" data-import>Import</button></div>
+      ${db.settings.hub ? '<button class="btn soft block" data-hubrestore>Restore from paul-hub</button>' : ''}
       <p class="set-note dim">${db.lastBackup ? `Last export ${dayFmt.format(db.lastBackup)}` : 'No export yet'}</p>
       <input type="file" accept="application/json,.json" data-file hidden>
     </div>
@@ -2094,9 +2095,12 @@ $('#view').addEventListener('click', async (e) => {
     db.sync = {};
     save();
     const ok = await syncHub();
-    toast(ok ? 'Connected to paul-hub' : !db.workouts.length ? 'Saved. No workouts to send yet.' : syncHub.refused ? db.sync.error : 'Saved. Sending when paul-hub answers.');
     rerender();
+    // Nothing to send from a phone with no workouts: look for a backup to bring back instead.
+    if (!db.workouts.length) { restoreFromHub(); return; }
+    toast(ok ? 'Connected to paul-hub' : syncHub.refused ? db.sync.error : 'Saved. Sending when paul-hub answers.');
   }
+  if (t.closest('[data-hubrestore]')) { restoreFromHub(); return; }
   if (t.closest('[data-hubsend]')) {
     if (!db.workouts.length) { toast('No workouts to send yet'); return; }
     const ok = await syncHub();
@@ -2108,6 +2112,47 @@ $('#view').addEventListener('click', async (e) => {
     }
   }
 });
+
+// ---------- restore from paul-hub ----------
+// The backup paul-hub keeps, laid into this phone: what is missing here is added, nothing here is
+// removed, and the code stays. From Restore in Profile; and offered by itself (quiet: it says nothing
+// when there is nothing to offer) to a phone with a code and no workouts, once per backup.
+let restoring = false;
+async function restoreFromHub(quiet = false) {
+  const code = db.settings.hub;
+  if (!code || restoring) return;
+  const say = (text) => { if (!quiet) toast(text); };
+  if (!navigator.onLine) { say('Could not reach paul-hub'); return; }
+  restoring = true;
+  try {
+    let res, body;
+    try {
+      res = await fetch(`${HUB}/api/lift/${code}/backup`, { cache: 'no-store' });
+      body = await res.json().catch(() => null);
+    } catch { say('Could not reach paul-hub'); return; }
+    if (res.status === 404) { say(body?.error === 'no backup yet' ? 'paul-hub has no backup yet' : 'That code is not known to paul-hub'); return; }
+    if (!res.ok) { say(`paul-hub said ${res.status}`); return; }
+    const data = body?.data;
+    if (!backupOk(data)) { say('The backup on paul-hub could not be read'); return; }
+    if (quiet && (db.workouts.length || db.active || (body.at && db.sync?.asked === body.at))) return;
+    const { added } = mergeBackup(db, data);
+    const n = added.workouts;
+    if (!n && !added.routines && !added.extras && !added.custom) { say('Everything in that backup is already on this phone'); return; }
+    const count = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+    const at = Date.parse(body.at);
+    const fresh = !db.workouts.length ? '' : n ? ` ${n} ${n === 1 ? 'is' : 'are'} not on this phone and will be added.` : ' Routines or exercises missing here will be added.';
+    const ok = await confirmBox('Restore from paul-hub?',
+      `The backup${Number.isFinite(at) ? ` from ${dayFmt.format(at)}` : ''} has ${count(data.workouts.length, 'workout')} and ${count(data.routines.length, 'routine')}.${fresh} Nothing on this phone is removed.`,
+      'Restore');
+    if (!ok) {
+      if (quiet) { db.sync = { ...db.sync, asked: body.at }; persist(); }
+      return;
+    }
+    db = mergeBackup(db, data).db; // merged again: the sheet was open for a while
+    save(); buildExMap(); warmPhotos(); rerender();
+    toast(n ? `${count(n, 'workout')} restored` : 'Restored');
+  } finally { restoring = false; }
+}
 
 // ---------- heart rate ----------
 // AirPods measure it while AirPulse runs; starting a workout runs the "Lift start" Shortcut, which
@@ -2262,4 +2307,6 @@ if (db.active) go({ view: 'active' });
 loadExdb().then(() => { if (db.settings.hub && !db.active && (db.sync?.dirty || Date.now() - (db.sync?.at || 0) > 6 * 3600e3)) syncSoon(800); });
 warmPhotos();
 fillHr();
+// A phone with a code and no workouts: offer the backup paul-hub keeps.
+if (db.settings.hub && !db.workouts.length && !db.active) restoreFromHub(true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

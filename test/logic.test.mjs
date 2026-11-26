@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtClock, fmtDuration, parseTime, parseNum, e1rm, bests, prsFor, previousSets, weekStart, weeklyCounts, streakWeeks, progression, fmtW } from '../app/logic.js';
-import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend } from '../app/logic.js';
+import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend, backupOk, mergeBackup } from '../app/logic.js';
 
 const DAY = 86400000;
 const wk = (id, start, exId, sets) => ({ id, name: id, start, end: start + 3600000, exercises: [{ exId, note: '', sets }] });
@@ -268,4 +268,70 @@ test('paul-hub: nothing goes out by itself from an empty phone, or again after a
   assert.equal(autoSend({ workouts: one, settings: hub }), true);
   assert.equal(autoSend({ workouts: one, settings: hub, sync: { held: 1 } }), false);
   assert.equal(autoSend({ workouts: [...one, { id: 'b' }], settings: hub, sync: { held: 1 } }), true);
+});
+
+const bWk = (id, start, name = 'Push') => ({ id, name, start, end: start + 3600000, routineId: 'r1', exercises: [{ exId: 'bench-bb', note: '', sets: [S(80, 8)] }] });
+const bRoutine = (id, name) => ({ id, name, items: [{ exId: 'bench-bb', sets: 3, lo: 6, hi: 8 }] });
+const phone = (over = {}) => ({ custom: [], routines: [], workouts: [], active: null, extras: [], restFor: {}, settings: { unit: 'kg', rest: 90, hub: 'abcdefgh23456789' }, lastBackup: null, plan: { days: [true, false, true, false, true, false, false], pick: null }, sync: { at: 5 }, ...over });
+const T0 = Date.parse('2026-11-02T18:00:00Z');
+
+test('backup check: a whole Lift backup or nothing', () => {
+  const good = { workouts: [bWk('a', T0)], routines: [bRoutine('r1', 'Push')] };
+  assert.equal(backupOk(good), true);
+  assert.equal(backupOk({ workouts: [], routines: [] }), true);
+  assert.equal(backupOk({ ...good, custom: [{ id: 'c-1', name: 'Mine' }], extras: [bRoutine('x1', 'Home abs')] }), true);
+  for (const bad of [null, 'text', [], {}, { workouts: [] }, { workouts: 'many', routines: [] }, { workouts: [], routines: {} }]) assert.equal(backupOk(bad), false);
+  assert.equal(backupOk({ ...good, workouts: [bWk('a', T0), { id: 'b', name: 'x', start: 'yesterday', end: 1, exercises: [] }] }), false);
+  assert.equal(backupOk({ ...good, workouts: [{ ...bWk('a', T0), exercises: null }] }), false);
+  assert.equal(backupOk({ ...good, workouts: [{ ...bWk('a', T0), exercises: [{ exId: 'bench-bb', sets: null }] }] }), false);
+  assert.equal(backupOk({ ...good, workouts: [{ ...bWk('a', T0), id: undefined }] }), false);
+  assert.equal(backupOk({ ...good, workouts: [null] }), false);
+  assert.equal(backupOk({ ...good, routines: [{ id: 'r1', name: 'Push' }] }), false);
+  assert.equal(backupOk({ ...good, custom: 'x' }), false);
+  assert.equal(backupOk({ ...good, extras: [{ id: 'x1', name: 'Home', items: [null] }] }), false);
+});
+
+test('restore onto an empty phone: everything comes back, the hub code stays', () => {
+  const data = { app: 'lift', version: 2, exported: 'x', workouts: [bWk('a', T0), bWk('b', T0 + DAY)], routines: [bRoutine('r1', 'Push')], extras: [bRoutine('x1', 'Home abs')], custom: [{ id: 'c-1', name: 'Mine' }],
+    restFor: { 'bench-bb': 150 }, settings: { unit: 'lb', rest: 120, hr: { on: true, kg: 80 } }, plan: { days: [false, true, false, true, false, false, false], pick: 'r1' }, lastBackup: 77,
+    active: { name: 'not mine' }, sync: { at: 1, dirty: true } };
+  const local = phone();
+  const { db, added } = mergeBackup(local, data);
+  assert.deepEqual(added, { workouts: 2, routines: 1, extras: 1, custom: 1 });
+  assert.deepEqual(db.workouts.map((w) => w.id), ['a', 'b']);
+  assert.deepEqual(db.settings, { unit: 'lb', rest: 120, hr: { on: true, kg: 80 }, hub: 'abcdefgh23456789' });
+  assert.deepEqual(db.plan, { days: [false, true, false, true, false, false, false], pick: 'r1' });
+  assert.deepEqual(db.restFor, { 'bench-bb': 150 });
+  assert.equal(db.lastBackup, 77);
+  assert.equal(db.active, null);
+  assert.deepEqual(db.sync, { at: 5 });
+  assert.ok(!('app' in db) && !('version' in db) && !('exported' in db));
+  assert.deepEqual(local.workouts, [], 'the phone record itself is not touched');
+  // A code inside the backup never replaces the phone's.
+  assert.equal(mergeBackup(phone(), { ...data, settings: { hub: 'zzzzzzzzzzzzzzzz' } }).db.settings.hub, 'abcdefgh23456789');
+});
+
+test('restore onto a phone with workouts: adds what is missing, removes and changes nothing', () => {
+  const mine = { ...bWk('a', T0), name: 'Push (edited)' };
+  const twin = { ...bWk('local-uid', T0 + 2 * DAY + 20000), src: 'hevy' };
+  const local = phone({ workouts: [mine, bWk('only-here', T0 + 5 * DAY), twin], routines: [bRoutine('r1', 'Push mine')], custom: [{ id: 'c-1', name: 'Mine' }], restFor: { 'bench-bb': 90 }, lastBackup: 5,
+    active: { name: 'running' }, settings: { unit: 'kg', rest: 90, hub: 'abcdefgh23456789' } });
+  const data = { workouts: [bWk('a', T0), bWk('h1', T0 - DAY), bWk('h2', T0 + 2 * DAY)], routines: [bRoutine('r1', 'Push'), bRoutine('r2', 'Pull')], custom: [{ id: 'c-1', name: 'Theirs' }, { id: 'c-2', name: 'New' }],
+    restFor: { 'bench-bb': 150, squat: 180 }, settings: { unit: 'lb', rest: 120, hr: { on: true } }, plan: { days: [false, false, false, false, false, false, true], pick: null }, lastBackup: 99 };
+  const { db, added } = mergeBackup(local, data);
+  assert.deepEqual(added, { workouts: 1, routines: 1, extras: 0, custom: 1 });
+  assert.deepEqual(db.workouts.map((w) => w.id), ['a', 'only-here', 'local-uid', 'h1']);
+  assert.equal(db.workouts[0].name, 'Push (edited)');
+  assert.deepEqual(db.routines.map((r) => r.name), ['Push mine', 'Pull']);
+  assert.deepEqual(db.custom.map((c) => c.name), ['Mine', 'New']);
+  assert.deepEqual(db.restFor, { 'bench-bb': 90, squat: 180 });
+  assert.deepEqual(db.settings, { unit: 'kg', rest: 90, hr: { on: true }, hub: 'abcdefgh23456789' });
+  assert.deepEqual(db.plan, local.plan);
+  assert.equal(db.lastBackup, 5);
+  assert.deepEqual(db.active, { name: 'running' });
+  // The same backup again adds nothing.
+  assert.deepEqual(mergeBackup(db, data).added, { workouts: 0, routines: 0, extras: 0, custom: 0 });
+  // An older record without extras, and a backup without the optional lists.
+  const old = phone({ workouts: [mine] }); delete old.extras;
+  assert.deepEqual(mergeBackup(old, { workouts: [], routines: [] }).db.extras, []);
 });
