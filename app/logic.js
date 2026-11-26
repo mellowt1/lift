@@ -619,6 +619,9 @@ export function parseStore(raw) {
 // or stalled halfway through its body. Resolves to { ok, status, body } (body: the JSON, or null
 // when it is not JSON); rejects when the connection fails, with err.late = true when time ran out.
 export const HUB_MS = 15000;
+// Sending carries the whole backup up, which grows with every workout: on a weak gym signal a
+// send that is still moving must not be cut and started over, so it gets longer than a read.
+export const SEND_MS = 45000;
 // Ask: paul-hub gives Claude 120 s for one attempt (worker src/intake.js), so 130 s covers every
 // answer a first attempt can still give; a typical one takes well under 30 s.
 export const ASK_MS = 130000;

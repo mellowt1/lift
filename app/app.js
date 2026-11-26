@@ -3,7 +3,7 @@ import {
   uid, toUnit, fromUnit, fmtNum, fmtW, fmtBig, fmtClock, fmtDuration, parseTime, parseNum, e1rm, isWork,
   workoutVolume, workoutSetCount, bests, prsFor, PR_LABEL, previousSets, weeklyCounts, streakWeeks, progression, weekStart,
   RANGES, DEFAULT_RANGE, stepFor, suggest, plan, sessionsOf, warmups, hrStats, hrPerExercise, cardioSpans, HR_V, muscleWeek, nextRoutine, nextGymDay, dayIndex, startOfDay,
-  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore, timedFetch, askError, ASK_MS,
+  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore, timedFetch, askError, ASK_MS, SEND_MS,
 } from './logic.js';
 
 // ---------- storage ----------
@@ -2067,7 +2067,7 @@ async function syncHub(force = false, quiet = false) {
     const res = await timedFetch(`${HUB}/api/lift/${code}${force ? '?force=1' : ''}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: hubSummary(), backup }),
-    });
+    }, SEND_MS);
     const out = res.body || {};
     if (res.status === 409) {
       // paul-hub keeps the backup it has when this phone holds fewer workouts (the workouts
