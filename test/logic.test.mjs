@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { fmtClock, fmtDuration, parseTime, parseNum, e1rm, bests, prsFor, previousSets, weekStart, weeklyCounts, streakWeeks, progression, fmtW } from '../app/logic.js';
-import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend, backupOk, mergeBackup, parseStore } from '../app/logic.js';
+import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend, backupOk, mergeBackup, parseStore, timedFetch, askError, HUB_MS, ASK_MS } from '../app/logic.js';
 
 const DAY = 86400000;
 const wk = (id, start, exId, sets) => ({ id, name: id, start, end: start + 3600000, exercises: [{ exId, note: '', sets }] });
@@ -345,4 +346,43 @@ test('saved record: read whole, or not at all', () => {
   assert.deepEqual(parseStore('{"workouts":[]}'), { workouts: [] }); // Lift 1 records had fewer fields
   assert.equal(parseStore(JSON.stringify(rec).slice(0, 30)), null);
   for (const bad of ['', 'not json', 'null', '12', '"text"', '[]', '{"workouts":null}', '{"workouts":{}}', '{"workouts":[],"routines":"x"}', '{"extras":5}']) assert.equal(parseStore(bad), null, bad);
+});
+
+test('a paul-hub call gives up after its time limit, on the headers or halfway through the body', async () => {
+  const srv = createServer((req, res) => {
+    if (req.url === '/ok') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true,"xp":2}'); return; }
+    if (req.url === '/409') { res.writeHead(409, { 'Content-Type': 'application/json' }); res.end('{"error":"smaller_backup","stored":21}'); return; }
+    if (req.url === '/html') { res.writeHead(200); res.end('<html>oops'); return; }
+    if (req.url === '/half') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.write('{"ok":'); return; } // never finishes
+    if (req.url === '/slow') { setTimeout(() => { res.writeHead(200); res.end('{"ok":true}'); }, 150); return; }
+    // '/never': no answer at all
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    assert.deepEqual(await timedFetch(at + '/ok', {}, 2000), { ok: true, status: 200, body: { ok: true, xp: 2 } });
+    assert.deepEqual(await timedFetch(at + '/409', { method: 'POST', body: '{}' }, 2000), { ok: false, status: 409, body: { error: 'smaller_backup', stored: 21 } });
+    assert.deepEqual(await timedFetch(at + '/html', {}, 2000), { ok: true, status: 200, body: null });
+    assert.deepEqual(await timedFetch(at + '/slow', {}, 2000), { ok: true, status: 200, body: { ok: true } }); // slow but inside the limit
+    for (const path of ['/never', '/half', '/slow']) {
+      const t0 = Date.now();
+      await assert.rejects(timedFetch(at + path, {}, 60), (e) => e.late === true, path);
+      assert.ok(Date.now() - t0 < 1000, `${path} gave up in ${Date.now() - t0} ms`);
+    }
+  } finally { srv.closeAllConnections(); await new Promise((r) => srv.close(r)); }
+  // A connection that fails is not "late".
+  await assert.rejects(timedFetch(at + '/ok', {}, 2000), (e) => !e.late);
+  assert.ok(HUB_MS >= 10000 && HUB_MS <= 20000 && ASK_MS > 120000);
+});
+
+test('Ask: each way of failing has its own words', () => {
+  assert.match(askError(0, '', true), /too long/);
+  assert.match(askError(0), /No connection/);
+  assert.match(askError(503, 'not configured'), /not set up/);
+  assert.match(askError(429, 'api rate limit'), /Too many requests/);
+  assert.match(askError(502, 'could not answer'), /could not reach Claude/);
+  assert.equal(askError(502, 'no answer'), 'Claude could not answer. Try again.');
+  assert.equal(askError(500), 'Claude could not answer. Try again.');
+  const all = [askError(0, '', true), askError(0), askError(503), askError(429), askError(502, 'could not answer'), askError(500)];
+  assert.equal(new Set(all).size, all.length);
 });

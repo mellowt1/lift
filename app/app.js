@@ -3,7 +3,7 @@ import {
   uid, toUnit, fromUnit, fmtNum, fmtW, fmtBig, fmtClock, fmtDuration, parseTime, parseNum, e1rm, isWork,
   workoutVolume, workoutSetCount, bests, prsFor, PR_LABEL, previousSets, weeklyCounts, streakWeeks, progression, weekStart,
   RANGES, DEFAULT_RANGE, stepFor, suggest, plan, sessionsOf, warmups, hrStats, hrPerExercise, cardioSpans, HR_V, muscleWeek, nextRoutine, nextGymDay, dayIndex, startOfDay,
-  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore,
+  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore, timedFetch, askError, ASK_MS,
 } from './logic.js';
 
 // ---------- storage ----------
@@ -1624,7 +1624,7 @@ function keepClaudeRoutine() {
 // left. On Sundays Claude turns that into rules he keeps or drops on Morning; kept ones go into Ask.
 function teachAsk(kind, before, note) {
   if (!db.settings.hub || !navigator.onLine || !before) return;
-  fetch(`${HUB}/api/lessons/${db.settings.hub}/feedback`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'lift', kind, before, note }) }).catch(() => {});
+  timedFetch(`${HUB}/api/lessons/${db.settings.hub}/feedback`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'lift', kind, before, note }) }).catch(() => {});
 }
 // Once per answer: the picks still not added when he asks again or leaves the app.
 function settleAsk() {
@@ -1725,12 +1725,13 @@ async function askClaude() {
     routines: db.routines.map((r) => ({ name: r.name, items: r.items.map((it) => getEx(it.exId).name) })),
   };
   try {
-    const res = await fetch(`${HUB}/api/lift/${db.settings.hub}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const got = await res.json().catch(() => ({}));
+    // Every paul-hub call has a time limit (timedFetch): this one waits as long as paul-hub lets Claude take.
+    const res = await timedFetch(`${HUB}/api/lift/${db.settings.hub}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, ASK_MS);
+    const got = res.body || {};
     ask = res.ok ? { q, busy: false, answer: got.answer || '', picks: got.picks || [], routine: got.routine?.items?.length ? got.routine : null, error: '' }
-      : { q, busy: false, answer: '', picks: [], error: res.status === 503 ? 'Claude is not set up on paul-hub yet.' : 'Claude could not answer. Try again.' };
-  } catch {
-    ask = { q, busy: false, answer: '', picks: [], error: 'No connection. Ask again when you are online.' };
+      : { q, busy: false, answer: '', picks: [], error: askError(res.status, got.error) };
+  } catch (err) {
+    ask = { q, busy: false, answer: '', picks: [], error: askError(0, '', !!err?.late) };
   }
   out();
 }
@@ -2056,11 +2057,11 @@ async function syncHub(force = false, quiet = false) {
   const backup = { app: 'lift', version: 2, exported: new Date().toISOString(), ...data, settings: { ...settings, hub: undefined } };
   markDirty();
   try {
-    const res = await fetch(`${HUB}/api/lift/${code}${force ? '?force=1' : ''}`, {
+    const res = await timedFetch(`${HUB}/api/lift/${code}${force ? '?force=1' : ''}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: hubSummary(), backup }),
     });
-    const out = (await res.json().catch(() => null)) || {};
+    const out = res.body || {};
     if (res.status === 409) {
       // paul-hub keeps the backup it has when this phone holds fewer workouts (the workouts
       // themselves, Morning and the gym task are still told). Everything here stays; say it once,
@@ -2154,8 +2155,8 @@ async function restoreFromHub(quiet = false) {
   try {
     let res, body;
     try {
-      res = await fetch(`${HUB}/api/lift/${code}/backup`, { cache: 'no-store' });
-      body = await res.json().catch(() => null);
+      res = await timedFetch(`${HUB}/api/lift/${code}/backup`, { cache: 'no-store' });
+      body = res.body;
     } catch { say('Could not reach paul-hub'); return; }
     if (res.status === 404) { say(body?.error === 'no backup yet' ? 'paul-hub has no backup yet' : 'That code is not known to paul-hub'); return; }
     if (!res.ok) { say(`paul-hub said ${res.status}`); return; }
@@ -2194,9 +2195,9 @@ const hrOn = () => !!(db.settings.hr?.on && db.settings.hub);
 let hrWaiting = 0;
 async function fetchHr(wk) {
   try {
-    const res = await fetch(`${HUB}/api/lift/${db.settings.hub}/hr?from=${wk.start}&to=${wk.end}`, { cache: 'no-store' });
-    if (!res.ok) return false;
-    const { samples } = await res.json();
+    const res = await timedFetch(`${HUB}/api/lift/${db.settings.hub}/hr?from=${wk.start}&to=${wk.end}`, { cache: 'no-store' });
+    if (!res.ok || !res.body) return false;
+    const { samples } = res.body;
     const cardio = cardioSpans(wk.exercises, (id) => getEx(id).muscle === 'Cardio');
     const st = hrStats(samples || [], wk.start, wk.end, { kg: db.settings.hr?.kg, age: db.settings.hr?.age, cardio });
     if (!st) return false;

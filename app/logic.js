@@ -613,3 +613,37 @@ export function parseStore(raw) {
   if (!isObj(d)) return null;
   return ['custom', 'routines', 'workouts', 'extras'].every((k) => !(k in d) || Array.isArray(d[k])) ? d : null;
 }
+
+// ---------- paul-hub calls ----------
+// One request that cannot wait forever: after `ms` it is dropped, whether the answer never started
+// or stalled halfway through its body. Resolves to { ok, status, body } (body: the JSON, or null
+// when it is not JSON); rejects when the connection fails, with err.late = true when time ran out.
+export const HUB_MS = 15000;
+// Ask: paul-hub gives Claude 120 s for one attempt (worker src/intake.js), so 130 s covers every
+// answer a first attempt can still give; a typical one takes well under 30 s.
+export const ASK_MS = 130000;
+export async function timedFetch(url, opts = {}, ms = HUB_MS) {
+  const ctl = new AbortController();
+  let late = false;
+  const timer = setTimeout(() => { late = true; ctl.abort(); }, ms);
+  try {
+    const res = await fetch(url, { ...opts, signal: ctl.signal });
+    const text = await res.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch {}
+    return { ok: res.ok, status: res.status, body };
+  } catch (e) {
+    throw late ? Object.assign(new Error('timed out'), { late: true }) : e;
+  } finally { clearTimeout(timer); }
+}
+
+// What Find says when Ask got no answer. status: what paul-hub said (0 when nothing came back),
+// error: the word in its reply, late: Lift stopped waiting.
+export function askError(status = 0, error = '', late = false) {
+  if (late) return 'Claude took too long, so Lift stopped waiting. Ask again.';
+  if (!status) return 'No connection. Ask again when you are online.';
+  if (status === 503) return 'Claude is not set up on paul-hub yet.';
+  if (status === 429) return 'Too many requests to Claude right now. Try again in a few minutes.';
+  if (status === 502 && error === 'could not answer') return 'paul-hub could not reach Claude. Try again.';
+  return 'Claude could not answer. Try again.';
+}
