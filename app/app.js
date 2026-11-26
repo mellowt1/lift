@@ -49,11 +49,18 @@ function persist() {
 }
 function save() {
   clearTimeout(saveTimer);
+  saveTimer = 0;
   if (!persist()) toast('Could not save on this device');
   // Set by set during a workout stays on the phone; the hub hears once it is finished.
   if (!db.active) syncSoon();
 }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
+// Typing is saved 300 ms after the last key. Lock the phone or leave the app inside that time and
+// the timer may never run, so a save that is still waiting is written at once when the page is
+// hidden or closed.
+function flushSave() { if (saveTimer) save(); }
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 navigator.storage?.persist?.().catch(() => {});
 
 const unit = () => db.settings.unit;
