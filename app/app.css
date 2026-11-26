@@ -8,7 +8,7 @@
   --line2: #1A1C20;
   --ink: #F3F3F1;
   --ink2: #9097A0;
-  --ink3: #767C85;
+  --ink3: #7D838C;            /* the dimmest text: 4.5:1 or more on the ground and on cards, not on --card2 */
   --accent: #7AA8FF;          /* blue as text and icons */
   --accent-bg: #2F6FE4;       /* blue as a fill, white text on it */
   --accent-soft: #132038;
@@ -17,6 +17,7 @@
   --good: #2FA866;
   --good-soft: #12251A;
   --danger: #FF5A5F;
+  --danger-bg: #CC484C;       /* red as a fill, white text on it */
   --gold: #E8B04B;
   --warm: #E8B04B;
   --drop: #B48CFF;
@@ -48,6 +49,7 @@ button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 input, select { -webkit-appearance: none; appearance: none; }
+::placeholder { color: var(--ink2); opacity: 1; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ic.dim { color: var(--ink3); width: 18px; height: 18px; }
@@ -88,7 +90,7 @@ main { max-width: 640px; margin: 0 auto; outline: none; }
 .btn.primary:disabled { opacity: .45; }
 .btn.soft { background: var(--card2); }
 .btn.ghost { color: var(--ink2); }
-.btn.danger { background: var(--danger); color: #fff; }
+.btn.danger { background: var(--danger-bg); color: #fff; }
 .btn.danger-ghost { color: var(--danger); margin-top: 4px; }
 .link { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
 .link .ic { width: 18px; height: 18px; }
@@ -165,7 +167,7 @@ button.card:active { background: var(--card2); }
 .sets-head span:nth-child(2) { text-align: left; }
 .sets-head .ic { width: 16px; height: 16px; vertical-align: -3px; }
 .set-swipe { position: relative; margin-bottom: 4px; border-radius: 10px; }
-.set-del { position: absolute; inset: 0; border-radius: 10px; background: var(--danger); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; font-weight: 600; font-size: 14px; opacity: 0; }
+.set-del { position: absolute; inset: 0; border-radius: 10px; background: var(--danger-bg); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; font-weight: 600; font-size: 14px; opacity: 0; }
 .set-swipe.dragging .set-del { opacity: 1; }
 .set-row { position: relative; padding: 4px; border-radius: 10px; background-color: var(--bg); touch-action: pan-y; transition: background-color .2s, transform .2s var(--ease); }
 .set-row.done { background: linear-gradient(var(--good-soft), var(--good-soft)) var(--bg); }
@@ -180,7 +182,7 @@ button.card:active { background: var(--card2); }
 .in {
   width: 100%; height: 44px; border: 0; border-radius: 8px; background: var(--card2); text-align: center; font-family: var(--cond); font-weight: 600; font-size: 19px; padding: 0 4px;
 }
-.in::placeholder { color: var(--ink3); font-weight: 500; }
+.in::placeholder { color: var(--ink2); font-weight: 500; }
 .in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .set-row.done .in, .set-row.done .set-no { background: transparent; }
 .tick { height: 44px; border-radius: 8px; background: var(--card2); display: grid; place-items: center; color: var(--ink3); }
@@ -401,7 +403,7 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.act.show { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 4px 4px 4px 16px; }
-.toast-undo { color: var(--accent-bg); font-weight: 700; min-height: 36px; padding: 0 12px; border-radius: 8px; }
+.toast-undo { color: #2C68D6; font-weight: 700; min-height: 36px; padding: 0 12px; border-radius: 8px; } /* --accent-bg as text is 4.2:1 on the light toast; this is 4.6 */
 
 /* ---------- reorder ---------- */
 .ro-list { display: grid; gap: 6px; margin-bottom: 14px; }
