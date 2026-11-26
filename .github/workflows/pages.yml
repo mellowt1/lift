@@ -26,6 +26,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # The logic tests run on the very files about to be published. A failing test fails this
+      # step, the steps below never run, and the site stays as it was. The tests need no install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run the tests
+        run: npm test
       # Name the offline cache after the commit, so every publish is a new cache and
       # phones never mix files from two versions, even when nobody bumped it by hand.
       - name: Stamp the service worker cache
