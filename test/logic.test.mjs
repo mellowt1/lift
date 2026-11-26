@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fmtClock, fmtDuration, parseTime, parseNum, e1rm, bests, prsFor, previousSets, weekStart, weeklyCounts, streakWeeks, progression, fmtW } from '../app/logic.js';
-import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend, backupOk, mergeBackup } from '../app/logic.js';
+import { muscleWeek, suggest, rangeFor, nextRoutine, nextGymDay, parseCSV, parseHevyDate, hevyWorkouts, matchExercise, routinesFromHistory, daysFromHistory, stepFor, autoSend, backupOk, mergeBackup, parseStore } from '../app/logic.js';
 
 const DAY = 86400000;
 const wk = (id, start, exId, sets) => ({ id, name: id, start, end: start + 3600000, exercises: [{ exId, note: '', sets }] });
@@ -268,6 +268,8 @@ test('paul-hub: nothing goes out by itself from an empty phone, or again after a
   assert.equal(autoSend({ workouts: one, settings: hub }), true);
   assert.equal(autoSend({ workouts: one, settings: hub, sync: { held: 1 } }), false);
   assert.equal(autoSend({ workouts: [...one, { id: 'b' }], settings: hub, sync: { held: 1 } }), true);
+  assert.equal(autoSend({ workouts: one, settings: hub, sync: { hold: true } }), false);
+  assert.equal(autoSend({ workouts: one, settings: hub, sync: { hold: false } }), true);
 });
 
 const bWk = (id, start, name = 'Push') => ({ id, name, start, end: start + 3600000, routineId: 'r1', exercises: [{ exId: 'bench-bb', note: '', sets: [S(80, 8)] }] });
@@ -334,4 +336,13 @@ test('restore onto a phone with workouts: adds what is missing, removes and chan
   // An older record without extras, and a backup without the optional lists.
   const old = phone({ workouts: [mine] }); delete old.extras;
   assert.deepEqual(mergeBackup(old, { workouts: [], routines: [] }).db.extras, []);
+});
+
+test('saved record: read whole, or not at all', () => {
+  const rec = { custom: [], routines: [], workouts: [{ id: 'a' }], settings: { unit: 'kg' } };
+  assert.deepEqual(parseStore(JSON.stringify(rec)), rec);
+  assert.deepEqual(parseStore('{}'), {});
+  assert.deepEqual(parseStore('{"workouts":[]}'), { workouts: [] }); // Lift 1 records had fewer fields
+  assert.equal(parseStore(JSON.stringify(rec).slice(0, 30)), null);
+  for (const bad of ['', 'not json', 'null', '12', '"text"', '[]', '{"workouts":null}', '{"workouts":{}}', '{"workouts":[],"routines":"x"}', '{"extras":5}']) assert.equal(parseStore(bad), null, bad);
 });

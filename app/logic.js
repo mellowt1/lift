@@ -553,10 +553,11 @@ export function hrPerExercise(samples, exercises) {
 
 // ---------- paul-hub safety ----------
 // Lift sends by itself only when that cannot cost the backup paul-hub keeps: never from a phone with
-// no workouts, and after paul-hub refused a backup not again until the workouts here change.
+// no workouts, after paul-hub refused a backup not again until the workouts here change, and not at
+// all while the phone started empty because its saved data could not be read (sync.hold).
 export function autoSend(db) {
   const n = Array.isArray(db?.workouts) ? db.workouts.length : 0;
-  return !!db?.settings?.hub && n > 0 && db.sync?.held !== n;
+  return !!db?.settings?.hub && n > 0 && db.sync?.held !== n && !db.sync?.hold;
 }
 
 // ---------- restore ----------
@@ -601,4 +602,14 @@ export function mergeBackup(local, data) {
       lastBackup: local.lastBackup ?? (Number.isFinite(data.lastBackup) ? data.lastBackup : null),
     },
   };
+}
+
+// ---------- storage ----------
+// The saved record as an object, or null when it cannot be read: cut off, not JSON, not an object,
+// or one of its lists is not a list.
+export function parseStore(raw) {
+  let d;
+  try { d = JSON.parse(raw); } catch { return null; }
+  if (!isObj(d)) return null;
+  return ['custom', 'routines', 'workouts', 'extras'].every((k) => !(k in d) || Array.isArray(d[k])) ? d : null;
 }

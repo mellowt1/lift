@@ -3,7 +3,7 @@ import {
   uid, toUnit, fromUnit, fmtNum, fmtW, fmtBig, fmtClock, fmtDuration, parseTime, parseNum, e1rm, isWork,
   workoutVolume, workoutSetCount, bests, prsFor, PR_LABEL, previousSets, weeklyCounts, streakWeeks, progression, weekStart,
   RANGES, DEFAULT_RANGE, stepFor, suggest, plan, sessionsOf, warmups, hrStats, hrPerExercise, cardioSpans, HR_V, muscleWeek, nextRoutine, nextGymDay, dayIndex, startOfDay,
-  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup,
+  hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore,
 } from './logic.js';
 
 // ---------- storage ----------
@@ -20,16 +20,26 @@ const EMPTY = () => ({
   sync: {}, // paul-hub: { at, dirty, error }
 });
 
+// A record that cannot be read is not thrown away: it is copied to lift.v1.bad (an older copy there
+// is left alone), Lift starts empty and says so once, and sends nothing to paul-hub by itself
+// (sync.hold) until a restore or Send now.
+let badLoad = false, badKept = false;
 function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch {}
+  if (!raw) return EMPTY();
+  const read = parseStore(raw);
+  if (read) {
+    const d = { ...EMPTY(), ...read };
+    d.plan = { ...EMPTY().plan, ...d.plan };
+    return d;
+  }
+  badLoad = true;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const d = { ...EMPTY(), ...JSON.parse(raw) };
-      d.plan = { ...EMPTY().plan, ...d.plan };
-      return d;
-    }
+    if (localStorage.getItem(KEY + '.bad') == null) localStorage.setItem(KEY + '.bad', raw);
+    badKept = localStorage.getItem(KEY + '.bad') === raw;
   } catch {}
-  return EMPTY();
+  return { ...EMPTY(), sync: { hold: true } };
 }
 let db = load();
 let saveTimer = 0;
@@ -280,6 +290,14 @@ function actionSheet(title, items) {
     if (!b) return;
     s.close();
     if (b.dataset.i != null) items[+b.dataset.i].fn();
+  });
+}
+
+// One thing to read, one button. Resolves when it is closed.
+function notice(title, text) {
+  return new Promise((res) => {
+    const s = openSheet(`<p class="sheet-title">${esc(title)}</p><p class="sheet-text">${esc(text)}</p><button class="btn primary block" data-ok>OK</button>`, { onClose: res });
+    s.el.addEventListener('click', (e) => { if (e.target.closest('[data-ok]')) s.close(); });
   });
 }
 
@@ -2072,12 +2090,13 @@ function hubCard() {
   const s = db.sync || {};
   const status = !db.settings.hub ? 'Not connected. Workouts stay on this phone.'
     : s.error ? s.error
+      : s.hold ? 'Connected, but not sending by itself: the saved data could not be read. Restore from paul-hub below, or Send now.'
       : s.at ? `Connected. Last sent ${dayFmt.format(s.at)} ${timeFmt.format(s.at)}${s.dirty ? ' · changes waiting' : ''}.`
         : 'Connected. Nothing sent yet.';
   return `<h2 class="month">paul-hub</h2>
     <div class="card settings">
       <p class="set-note">Sends each workout to Morning and Hiscores (Strength), and keeps a backup on paul-hub.</p>
-      <p class="set-note${s.error ? ' warn' : ' dim'}">${esc(status)}</p>
+      <p class="set-note${s.error || s.hold ? ' warn' : ' dim'}">${esc(status)}</p>
       ${db.settings.hub
         ? '<div class="row2"><button class="btn soft" data-hubsend>Send now</button><button class="btn ghost" data-hubforget>Disconnect</button></div>'
         : `<label class="field"><span>Code from your to-do link</span><input data-hubcode inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="16" placeholder="16 letters and digits"></label>
@@ -2092,23 +2111,25 @@ $('#view').addEventListener('click', async (e) => {
     const c = ($('[data-hubcode]').value || '').trim().toLowerCase();
     if (!CODE_RE.test(c)) { toast('The code is 16 letters and digits'); return; }
     db.settings.hub = c;
-    db.sync = {};
+    db.sync = db.sync?.hold ? { hold: true } : {};
     save();
-    const ok = await syncHub();
+    const ok = db.sync.hold ? false : await syncHub();
     rerender();
-    // Nothing to send from a phone with no workouts: look for a backup to bring back instead.
-    if (!db.workouts.length) { restoreFromHub(); return; }
+    // Nothing to send from a phone with no workouts, or one that started empty after unreadable
+    // data: look for a backup to bring back instead.
+    if (!db.workouts.length || db.sync.hold) { restoreFromHub(); return; }
     toast(ok ? 'Connected to paul-hub' : syncHub.refused ? db.sync.error : 'Saved. Sending when paul-hub answers.');
   }
   if (t.closest('[data-hubrestore]')) { restoreFromHub(); return; }
   if (t.closest('[data-hubsend]')) {
     if (!db.workouts.length) { toast('No workouts to send yet'); return; }
+    if (db.sync?.hold) db.sync = { ...db.sync, hold: false }; // Send now is Paul's own decision
     const ok = await syncHub();
     toast(ok ? `Sent${ok.xp ? ` · Strength XP for ${ok.xp} gym day${ok.xp === 1 ? '' : 's'}` : ''}` : syncHub.refused ? db.sync.error : 'Could not reach paul-hub');
   }
   if (t.closest('[data-hubforget]')) {
     if (await confirmBox('Disconnect paul-hub?', 'Lift stops sending. What paul-hub already has stays there.', 'Disconnect', true)) {
-      db.settings.hub = null; db.sync = {}; save(); rerender();
+      db.settings.hub = null; db.sync = db.sync?.hold ? { hold: true } : {}; save(); rerender();
     }
   }
 });
@@ -2149,6 +2170,7 @@ async function restoreFromHub(quiet = false) {
       return;
     }
     db = mergeBackup(db, data).db; // merged again: the sheet was open for a while
+    if (db.sync?.hold) db.sync = { ...db.sync, hold: false };
     save(); buildExMap(); warmPhotos(); rerender();
     toast(n ? `${count(n, 'workout')} restored` : 'Restored');
   } finally { restoring = false; }
@@ -2307,6 +2329,13 @@ if (db.active) go({ view: 'active' });
 loadExdb().then(() => { if (db.settings.hub && !db.active && (db.sync?.dirty || Date.now() - (db.sync?.at || 0) > 6 * 3600e3)) syncSoon(800); });
 warmPhotos();
 fillHr();
+// Unreadable saved data: say it once. Writing the empty record now (only with the copy safely in
+// lift.v1.bad) keeps the next launch from saying it again.
+let told = Promise.resolve();
+if (badLoad) {
+  if (badKept) persist();
+  told = notice('Saved data could not be read', `Lift starts empty. ${badKept ?'The unreadable data is kept on this phone. ' : ''}Nothing is sent to paul-hub by itself until you restore or tap Send now in Profile.`);
+}
 // A phone with a code and no workouts: offer the backup paul-hub keeps.
-if (db.settings.hub && !db.workouts.length && !db.active) restoreFromHub(true);
+told.then(() => { if (db.settings.hub && !db.workouts.length && !db.active) restoreFromHub(true); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
