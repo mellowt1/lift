@@ -2043,7 +2043,9 @@ function syncSoon(wait = 2500) {
   syncTimer = setTimeout(syncHub, wait);
 }
 
-async function syncHub() {
+// force: replace the backup paul-hub keeps even when this phone holds fewer workouts (only ever
+// from Send now, after Paul said so). quiet: the caller says what happened itself.
+async function syncHub(force = false, quiet = false) {
   clearTimeout(syncTimer);
   const code = db.settings.hub;
   syncHub.refused = false;
@@ -2054,21 +2056,22 @@ async function syncHub() {
   const backup = { app: 'lift', version: 2, exported: new Date().toISOString(), ...data, settings: { ...settings, hub: undefined } };
   markDirty();
   try {
-    const res = await fetch(`${HUB}/api/lift/${code}`, {
+    const res = await fetch(`${HUB}/api/lift/${code}${force ? '?force=1' : ''}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: hubSummary(), backup }),
     });
     const out = (await res.json().catch(() => null)) || {};
     if (res.status === 409) {
-      // paul-hub keeps the backup it has when this phone holds fewer workouts. Everything here stays;
-      // say it once, and do not send by itself again until the workouts here change.
+      // paul-hub keeps the backup it has when this phone holds fewer workouts (the workouts
+      // themselves, Morning and the gym task are still told). Everything here stays; say it once,
+      // and do not send by itself again until the workouts here change. Send now can replace it.
       const first = db.sync?.held !== count;
-      const error = Number.isFinite(out.stored) ? `paul-hub has ${out.stored} workouts, this phone ${count}. Nothing was sent.` : 'paul-hub has more workouts than this phone. Nothing was sent.';
+      const error = Number.isFinite(out.stored) ? `paul-hub has ${out.stored} workouts, this phone ${count}. Its backup was kept.` : 'paul-hub has more workouts than this phone. Its backup was kept.';
       db.sync = { ...db.sync, dirty: false, error, held: count };
       syncHub.refused = true;
       persist();
       if (cur().view === 'profile') rerender();
-      if (first) toast(error);
+      if (first && !quiet) toast(error);
       return false;
     }
     db.sync = res.ok ? { at: Date.now(), dirty: false, error: null } : { ...db.sync, dirty: true, error: res.status === 404 ? 'That code is not known to paul-hub' : `paul-hub said ${res.status}` };
@@ -2124,7 +2127,10 @@ $('#view').addEventListener('click', async (e) => {
   if (t.closest('[data-hubsend]')) {
     if (!db.workouts.length) { toast('No workouts to send yet'); return; }
     if (db.sync?.hold) db.sync = { ...db.sync, hold: false }; // Send now is Paul's own decision
-    const ok = await syncHub();
+    let ok = await syncHub(false, true);
+    // Refused because this phone holds fewer workouts (one deleted on purpose, say): Paul may
+    // replace the backup anyway. paul-hub keeps the one it had as the previous backup.
+    if (!ok && syncHub.refused && await confirmBox('Replace the backup on paul-hub?', `${db.sync.error} Replace it with this phone's workouts?`, 'Replace', true)) ok = await syncHub(true, true);
     toast(ok ? `Sent${ok.xp ? ` · Strength XP for ${ok.xp} gym day${ok.xp === 1 ? '' : 's'}` : ''}` : syncHub.refused ? db.sync.error : 'Could not reach paul-hub');
   }
   if (t.closest('[data-hubforget]')) {
