@@ -226,6 +226,8 @@ function rerender() {
   scrollTo(0, y);
 }
 
+// Lets WebKit show :active on touch, so every tap presses in (the kit).
+document.addEventListener('touchstart', () => {}, { passive: true });
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
   if (t) switchTab(t.dataset.tab);
@@ -358,7 +360,7 @@ function peekExercise(id, { multi, picked, onPick }) {
       <button class="btn primary" data-yes>${!multi ? 'Use this' : on ? 'Remove' : 'Add'}</button></div>`, { tall: true });
   s.el.addEventListener('click', (ev) => {
     const flip = ev.target.closest('[data-flip]');
-    if (flip) { flip.classList.toggle('paused'); return; }
+    if (flip) { tapFlip(flip); return; }
     if (ev.target.closest('[data-no]')) s.close();
     if (ev.target.closest('[data-yes]')) { s.close(); onPick(id); }
   });
@@ -371,6 +373,13 @@ function photosHtml(e, info) {
       ${info?.photos === 1 ? '' : `<img class="b" src="${photoUrl(e.ref, 1)}" alt="Finish position">`}
       <span class="flip-tag">Start ⇄ finish</span>
     </button>` : '';
+}
+// A tap on the photos pauses the start/finish fade, or plays it again once its four turns are over.
+function tapFlip(flip) {
+  const b = flip.querySelector('img.b');
+  const running = b?.getAnimations().some((a) => a.playState !== 'finished');
+  if (b && !running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { flip.classList.remove('paused'); flip.classList.toggle('again'); return; }
+  flip.classList.toggle('paused');
 }
 function howToHtml(e, info) {
   const yt = `https://www.youtube.com/results?search_query=${encodeURIComponent(e.name.replace(/\(.*?\)/g, '') + ' ' + (e.equip !== 'Other' && e.equip !== 'Bodyweight' ? e.equip : '') + ' proper form')}`;
@@ -1133,7 +1142,7 @@ VIEWS.today = () => {
   const last = done.find((w) => w.routineId && list.some((x) => x.id === w.routineId));
   const gymDays = db.plan.days.filter(Boolean).length;
   const thisWeek = new Set(db.workouts.filter((w) => weekStart(w.start) === weekStart(now)).map((w) => startOfDay(w.start))).size;
-  const sub = [`${r.items.length} exercise${r.items.length === 1 ? '' : 's'}`, when, ups ? `<span class="accent">${ups} going up</span>` : ''].filter(Boolean).join(' · ');
+  const sub = [`${r.items.length} exercise${r.items.length === 1 ? '' : 's'}`, when, ups ? `<span class="rise">${ups} going up</span>` : ''].filter(Boolean).join(' · ');
   return `${head}<div class="pad">
     ${resume}
     <section class="next">
@@ -1361,7 +1370,7 @@ function nextTime(wk) {
     const s = nextFor(ex.exId, lo, hi, db.workouts.filter((w) => w.start <= wk.start), wk.end);
     if (!s) return '';
     const right = s.up
-      ? `<b class="accent">${fmtW(s.last, u)} → ${fmtW(s.w, u)} ${u}</b>`
+      ? `<b class="rise">${fmtW(s.last, u)} → ${fmtW(s.w, u)} ${u}</b>`
       : `<span>${fmtW(s.w, u)} ${u} · aim for ${hi}s</span>`;
     return `<div class="nt-row"><span>${esc(e.name)}</span>${right}</div>`;
   }).join('');
@@ -1575,7 +1584,7 @@ $('#view').addEventListener('click', (e) => {
   const xt = e.target.closest('[data-xtab]');
   if (xt) { v.tab = xt.dataset.xtab; rerender(); return; }
   const flip = e.target.closest('[data-flip]');
-  if (flip) { flip.classList.toggle('paused'); return; }
+  if (flip) { tapFlip(flip); return; }
   const w = e.target.closest('[data-wid]');
   if (w) { go({ view: 'workoutDetail', id: w.dataset.wid }); return; }
   if (e.target.closest('[data-toroutine]')) { addToRoutine(v.id); return; }
