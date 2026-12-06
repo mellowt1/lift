@@ -215,15 +215,24 @@ function render() {
   $('#tabs').hidden = full;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   $('#resume').hidden = !db.active || full;
+  if (db.active) $('#resume-name').textContent = db.active.name.trim() || 'Workout';
   $('#view').innerHTML = VIEWS[v.view](v);
   VIEWS[v.view].after?.(v);
-  $('#rest').hidden = !(rest.end && v.view === 'active');
+  restUp(rest.end && v.view === 'active');
   tick();
 }
+// Draw the screen again where it was. On the workout, the exercise just used (anchorEx) keeps its place
+// on screen, so an exercise closing above it does not move it.
+let anchorEx = null;
 function rerender() {
   const y = scrollY;
+  const at = cur().view === 'active' && db.active && anchorEx ? db.active.exercises.indexOf(anchorEx) : -1;
+  const top = at >= 0 ? document.querySelector(`.ex[data-ei="${at}"]`)?.getBoundingClientRect().top : null;
+  anchorEx = null;
   render();
   scrollTo(0, y);
+  const now = top != null ? document.querySelector(`.ex[data-ei="${at}"]`)?.getBoundingClientRect().top : null;
+  if (now != null) scrollBy(0, now - top);
 }
 
 // Lets WebKit show :active on touch, so every tap presses in (the kit).
@@ -537,14 +546,16 @@ function startRest(sec) {
   rest.doneAt = 0;
   if (db.active) { db.active.rest = { end: rest.end, total: sec }; saveSoon(); }
   $('#rest').classList.remove('over');
-  $('#rest').hidden = cur().view !== 'active';
+  restUp(cur().view === 'active');
   tick();
 }
 function stopRest() {
   rest.end = 0;
   if (db.active) { db.active.rest = null; saveSoon(); }
-  $('#rest').hidden = true;
+  restUp(false);
 }
+// The rest bar glides up over --t-sheet and away over --t-exit (app.css .rest.up).
+function restUp(on) { $('#rest').classList.toggle('up', !!on); }
 $('#rest').addEventListener('click', (e) => {
   const b = e.target.closest('[data-rest]');
   if (!b) return;
@@ -649,10 +660,13 @@ function startWorkout({ name = 'Workout', items = [], routineId = null, routineI
 function addToActive(ids) {
   const done = doneWorkouts();
   const seen = musclesIn(db.active);
+  const from = db.active.exercises.length;
   for (const exId of ids) db.active.exercises.push(activeEx({ exId }, done, seen));
+  // The first one added is the one to do now: it opens.
+  if (ids.length) openEx = db.active.exercises[from];
   save();
   rerender();
-  setTimeout(() => document.querySelector('.ex:last-of-type')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  setTimeout(() => document.querySelector('.ex.open')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
 
 // Two routines in one session: the second one's exercises go on the end (ones already in are kept
@@ -708,17 +722,24 @@ function recFor(exId, done) {
   return { had: previousSets(done, exId).length > 0, weight: bests(done, exId).weight };
 }
 
+// A set as the LAST TIME column and a closed card show it: "52.5 × 10" (kg is in the column title).
+function shortSet(s, kind) {
+  if (kind === 'wr') return `${fmtW(s.w || 0, unit())} × ${s.r ?? 0}`;
+  return setText(s, kind);
+}
+const TICK = '<svg class="tk" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14.1"/><path d="M9.6 15.4l3.6 3.6 7.2-7.6"/></svg>';
+
 function setRow(ex, s, j, prev, kind, rec) {
   let n = 0;
   for (let k = 0; k <= j; k++) if (ex.sets[k].type !== 'w') n++;
   const label = s.type === 'w' ? 'W' : s.type === 'd' ? 'D' : s.type === 'f' ? 'F' : n;
   const p = prevMatch(prev, ex.sets, j);
-  const prevTxt = p ? setText(p, kind) : '—';
+  const prevTxt = p ? shortSet(p, kind) : '—';
   const h = hintFor(ex, s, p);
   const pr = s.done && kind === 'wr' && s.type !== 'w' && rec?.had && s.w > rec.weight + 1e-9;
   const u = unit();
   let fields = '';
-  if (kind === 'wr') fields = `<input class="in${h.up && !s.done ? ' up' : ''}" data-f="w" inputmode="decimal" enterkeyhint="next" aria-label="Weight in ${u}" placeholder="${h.w != null ? fmtW(h.w, u) : ''}" value="${s.w != null ? fmtW(s.w, u) : ''}">
+  if (kind === 'wr') fields = `<input class="in" data-f="w" inputmode="decimal" enterkeyhint="next" aria-label="Weight in ${u}" placeholder="${h.w != null ? fmtW(h.w, u) : ''}" value="${s.w != null ? fmtW(s.w, u) : ''}">
       <input class="in" data-f="r" inputmode="numeric" enterkeyhint="done" aria-label="Reps" placeholder="${h.r ?? ''}" value="${s.r ?? ''}">`;
   else if (kind === 'r') fields = `<input class="in" data-f="r" inputmode="numeric" enterkeyhint="done" aria-label="Reps" placeholder="${h.r ?? ''}" value="${s.r ?? ''}">`;
   else fields = `<input class="in" data-f="t" inputmode="numeric" enterkeyhint="done" aria-label="Time" placeholder="${h.t ? fmtClock(h.t) : '0:00'}" value="${s.t != null ? fmtClock(s.t) : ''}">`;
@@ -727,7 +748,7 @@ function setRow(ex, s, j, prev, kind, rec) {
     <button class="set-no t-${s.type}" data-setmenu aria-label="Set ${label} options">${label}</button>
     <button class="prev" data-prev ${p ? '' : 'disabled'}><span>${esc(prevTxt)}</span></button>
     ${pr ? '<i class="pr">PR</i>' : ''}${fields}
-    <button class="tick" data-tick aria-label="${s.done ? 'Mark set not done' : 'Mark set done'}">${icon('check')}</button>
+    <button class="tick" data-tick aria-label="${s.done ? 'Mark set not done' : 'Mark set done'}">${TICK}</button>
   </div></div>`;
 }
 
@@ -748,24 +769,63 @@ function sugNote(ex) {
   return `<button class="goal${s.up ? ' up' : ''}${s.back ? ' down' : ''}" data-sug aria-label="${esc(sugWhy(ex))}">${mark}${fmtW(s.w, u)} ${u}</button>`;
 }
 
+// The exercise that is open: the one Paul tapped open, else the first with a set still to do
+// (-1 once every set is ticked: then every exercise is a closed card). Kept in memory only.
+let openEx = null;
+function openIndex(a) {
+  const i = a.exercises.indexOf(openEx);
+  return i >= 0 ? i : a.exercises.findIndex((ex) => ex.sets.some((s) => !s.done));
+}
+const restText = (ex) => `Rest ${ex.rest ? fmtClock(ex.rest) : 'off'}`;
+const restChip = (ex) => `<button class="rest-chip" data-restpick aria-label="${restText(ex)}, change it">${icon('timer')}${restText(ex)}</button>`;
+const targetOf = (ex, work) => (ex.lo ? `${work} × ${rangeText(ex.lo, ex.hi)}` : ex.target ? `${work} × ${ex.target}` : '');
+// The best work set of a list: heaviest, then most reps, then longest.
+const topSet = (sets) => sets.filter(isWork).sort((x, y) => (y.w || 0) - (x.w || 0) || (y.r || 0) - (x.r || 0) || (y.t || 0) - (x.t || 0))[0];
+
+// The open exercise: photo, name and ⋯; the blue rest, the rep target and today's weight; the sets.
 function exCard(ex, i, done) {
   const e = getEx(ex.exId);
   const prev = previousSets(done, ex.exId);
   const rec = recFor(ex.exId, done);
   const cols = COLS[e.kind];
-  const work = ex.sets.filter((s) => s.type !== 'w').length;
-  return `<section class="ex" data-ei="${i}">
+  const target = targetOf(ex, ex.sets.filter((s) => s.type !== 'w').length);
+  return `<section class="ex open" data-ei="${i}">
     <div class="ex-head">
       <button class="ex-name" data-open="${ex.exId}">${thumb(e, 'round')}<span>${esc(e.name)}</span></button>
-      <button class="icon-btn" data-exmenu aria-label="Exercise options">${icon('more')}</button>
+      <button class="icon-btn" data-exmenu aria-label="More for ${esc(e.name)}">${icon('more')}</button>
     </div>
-    <div class="ex-meta"><button class="rest-chip" data-restpick>${icon('timer')}Rest ${ex.rest ? fmtClock(ex.rest) : 'off'}</button>${ex.lo ? `<span>${work} × ${rangeText(ex.lo, ex.hi)}</span>` : ex.target ? `<span>${work} × ${esc(ex.target)}</span>` : ''}${sugNote(ex)}</div>
+    <div class="ex-meta">${restChip(ex)}${target ? `<span class="ex-target">${esc(target)}</span>` : ''}${sugNote(ex)}</div>
     ${ex.note || ex.noting ? `<input class="ex-note" data-note placeholder="Note" value="${esc(ex.note)}" maxlength="200">` : ''}
     <div class="sets k-${e.kind}">
-      <div class="sets-head"><span>Set</span><span>Previous</span>${cols.map((c) => `<span>${c === 'kg' ? unit() : c}</span>`).join('')}<span>${icon('check')}</span></div>
+      <div class="sets-head"><span>Set</span><span>Last time</span>${cols.map((c) => `<span>${c === 'kg' ? unit() : c}</span>`).join('')}<span></span></div>
       ${ex.sets.map((s, j) => setRow(ex, s, j, prev, e.kind, rec)).join('')}
     </div>
     <button class="add-set" data-addset>${icon('plus')}Add set</button>
+  </section>`;
+}
+
+// A closed exercise: photo, name, its rest in blue, the target and last time's best set. Once sets
+// are ticked it counts them; all ticked, a green tick and the best set. A tap anywhere opens it.
+function exShut(ex, i, done) {
+  const e = getEx(ex.exId);
+  const ticked = ex.sets.filter((s) => s.done);
+  const n = ex.sets.length;
+  let sub;
+  if (n && ticked.length === n) {
+    const best = topSet(ticked);
+    sub = `<span class="donec">${icon('check')}${n} set${n === 1 ? '' : 's'} done</span>${best ? ` · ${esc(shortSet(best, e.kind))}` : ''}`;
+  } else if (ticked.length) {
+    sub = `${restChip(ex)} · ${ticked.length} of ${n} sets done`;
+  } else {
+    const target = targetOf(ex, ex.sets.filter((s) => s.type !== 'w').length) || `${n} set${n === 1 ? '' : 's'}`;
+    const last = topSet(previousSets(done, ex.exId));
+    sub = `${restChip(ex)} · ${esc(target)}${last ? ` · last ${esc(shortSet(last, e.kind))}` : ''}`;
+  }
+  return `<section class="ex shut" data-ei="${i}">
+    <button class="ex-open" data-expand aria-expanded="false" aria-label="Open ${esc(e.name)}"></button>
+    ${thumb(e, 'round')}
+    <span class="ex-txt"><b>${esc(e.name)}</b><span class="ex-meta ex-sub">${sub}</span></span>
+    ${icon('chev')}
   </section>`;
 }
 
@@ -774,15 +834,18 @@ VIEWS.active = () => {
   if (!a) return `<div class="pad"><p class="empty">No workout running.</p><button class="btn soft block" onclick="history.back()">Back</button></div>`;
   const done = doneWorkouts();
   const { vol, sets } = activeStats();
-  return `<header class="bar">
+  const open = openIndex(a);
+  return `<header class="bar a-bar">
       <button class="icon-btn" data-min aria-label="Minimise workout">${icon('down')}</button>
       <span class="bar-mid a-mid"><input class="wk-name" data-wkname value="${esc(a.name)}" maxlength="60" aria-label="Workout name"><small id="a-time">${fmtClock((Date.now() - a.start) / 1000)}</small></span>
-      <button class="btn primary sm" data-finish>Finish</button>
+      <button class="btn primary a-finish" data-finish>Finish</button>
     </header>
     <div class="a-stats"><span>Volume<b id="a-vol">${volText(vol)}</b></span><span>Sets<b id="a-sets">${sets}</b></span></div>
-    <div class="pad">
-      ${a.exercises.length ? a.exercises.map((ex, i) => exCard(ex, i, done)).join('') : `<div class="empty-card"><p><b>Get started</b></p><p>Add an exercise to begin logging sets.</p></div>`}
-      <button class="btn primary block" data-addex>${icon('plus')}Add exercise</button>
+    <div class="a-list">
+      ${a.exercises.length ? a.exercises.map((ex, i) => (i === open ? exCard : exShut)(ex, i, done)).join('') : `<div class="empty-card"><p><b>Get started</b></p><p>Add an exercise to begin logging sets.</p></div>`}
+    </div>
+    <div class="pad a-foot">
+      <button class="btn soft block" data-addex>${icon('plus')}Add exercise</button>
       ${db.routines.length ? `<button class="btn soft block" data-addroutine>${icon('plus')}Add a routine</button>` : ''}
       <button class="btn danger-ghost block" data-discard>Discard workout</button>
     </div>`;
@@ -863,6 +926,8 @@ $('#view').addEventListener('click', (e) => {
   if (open) { go({ view: 'exercise', id: open.dataset.open }); return; }
   const { i, ex } = exAt(t);
   if (!ex) return;
+  anchorEx = ex;
+  if (t.closest('[data-expand]')) { openEx = ex; rerender(); return; }
   const row = t.closest('[data-si]');
   const j = row ? +row.dataset.si : -1;
 
@@ -934,12 +999,38 @@ function toggleSet(ex, j, row) {
     if (ex.rest) startRest(ex.rest);
   } else s.done = false;
   save();
+  // Painted in place, not drawn again, so it moves: the tick fills and its check draws, the row's
+  // green wash fades in, and the next set becomes the one you are on (app.css .set-row).
   const card = row.closest('.ex');
   const done = doneWorkouts();
-  row.parentElement.outerHTML = setRow(ex, s, j, previousSets(done, ex.exId), kind, recFor(ex.exId, done));
-  const fresh = card.querySelector(`[data-si="${j}"]`);
-  if (s.done) fresh.classList.add('pop');
+  const prev = previousSets(done, ex.exId), rec = recFor(ex.exId, done);
+  for (const r of card.querySelectorAll('.set-row')) { const k = +r.dataset.si; paintRow(r, setRow(ex, ex.sets[k], k, prev, kind, rec)); }
   paintStats();
+  // Its last set ticked: the next exercise with sets to do opens below it. This one stays open
+  // until the screen is drawn again, so nothing above the finger moves.
+  const a = db.active, i = a.exercises.indexOf(ex);
+  if (s.done && ex.sets.every((x) => x.done)) {
+    const k = a.exercises.findIndex((x, n) => n > i && x.sets.some((y) => !y.done));
+    openEx = k >= 0 ? a.exercises[k] : null;
+    const shut = k >= 0 && document.querySelector(`.ex.shut[data-ei="${k}"]`);
+    if (shut) { shut.outerHTML = exCard(a.exercises[k], k, done); document.querySelector(`.ex[data-ei="${k}"]`)?.classList.add('enter'); }
+  }
+}
+// One set row brought up to date from freshly made HTML: its state, values, PR chip and label.
+function paintRow(row, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const fresh = t.content.querySelector('.set-row');
+  row.className = fresh.className;
+  for (const f of row.querySelectorAll('.in')) {
+    const n = fresh.querySelector(`.in[data-f="${f.dataset.f}"]`);
+    if (document.activeElement !== f) f.value = n.value;
+    f.placeholder = n.placeholder;
+  }
+  row.querySelector('.pr')?.remove();
+  const pr = fresh.querySelector('.pr');
+  if (pr) row.querySelector('.prev').after(pr);
+  row.querySelector('.tick').setAttribute('aria-label', fresh.querySelector('.tick').getAttribute('aria-label'));
 }
 
 // Swipe a set left to delete it, as in Hevy, with Undo. pan-y on the row leaves up/down scrolling to the browser.
@@ -975,12 +1066,12 @@ let swipedAt = -Infinity;
     const w = s.row.offsetWidth;
     const fast = -s.dx / (performance.now() - s.t0) > 0.5;
     if (e.type === 'pointerup' && (-s.dx > w * 0.4 || (fast && -s.dx > 60))) {
-      s.row.style.transition = 'transform .18s ease-in';
+      s.row.style.transition = 'transform var(--t-exit) var(--ease)';
       s.row.style.transform = `translateX(${-w}px)`;
-      setTimeout(() => removeSet(s.wrap), 180);
+      setTimeout(() => removeSet(s.wrap), ms('--t-exit'));
     } else {
       s.row.style.transition = s.row.style.transform = '';
-      setTimeout(() => s.wrap.classList.remove('dragging'), 220);
+      setTimeout(() => s.wrap.classList.remove('dragging'), ms('--t-move') + 20);
     }
   };
   view.addEventListener('pointerup', end);

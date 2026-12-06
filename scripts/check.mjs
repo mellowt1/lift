@@ -153,23 +153,30 @@ ok((await bench.locator('.goal.up').textContent()) === '↑ 95 kg' && (await ben
 ok(await bench.locator('.set-no.t-w').count() === 2, 'bench (a heavy lift) starts with two warm-up sets');
 ok(await bench.locator('[data-f="w"]').nth(0).getAttribute('placeholder') === '47.5' && await bench.locator('[data-f="r"]').nth(1).getAttribute('placeholder') === '5', 'warm-ups aim at 47.5 × 10 and 72.5 × 5');
 ok(await bench.locator('[data-f="w"]').nth(2).getAttribute('placeholder') === '95', 'weight hint is the suggested 95');
-ok((await page.locator('.ex').nth(1).locator('.goal').textContent()) === '40 kg' && await page.locator('.ex').nth(1).locator('.goal.up').count() === 0, 'press holds at 40');
+// The mockup (2026-12-06): the exercise you are on is open, the rest are closed cards with a blue rest.
+ok(await page.locator('.ex.open').count() === 1 && await page.locator('.ex.shut').count() === 3, 'bench is open, the other three are closed cards');
+const pressCard = await page.locator('.ex').nth(1).innerText();
+ok(await page.locator('.ex').nth(1).locator('.rest-chip').count() === 1 && pressCard.includes('2 × 8–10') && pressCard.includes('last 40 × 8'), `a closed card has its rest, target and last time (${pressCard.split('\n').join(' / ')})`);
 ok(await page.locator('.stats3').count() === 0 && await page.locator('.ex-note').count() === 0, 'no stat tiles, no empty note fields');
 const firstRow = await page.locator('.set-row').first().boundingBox();
 ok(firstRow && firstRow.y < 330, `the first set row sits high on the screen (y ${Math.round(firstRow?.y)})`);
 const tickBox = await page.locator('.tick').first().boundingBox();
 ok(tickBox && tickBox.height >= 44, `tick buttons are at least 44 px tall (${tickBox?.height})`);
-ok(await page.locator('.set-row.cur').count() === 4, 'the set you are on is marked in each exercise');
+ok(await page.locator('.set-row.cur').count() === 1 && await bench.locator('.set-row').first().evaluate((n) => n.classList.contains('cur')), 'the set you are on is marked in the open exercise');
 await bench.locator('[data-tick]').nth(2).click();
 ok(await bench.locator('.set-row').nth(2).evaluate((n) => n.classList.contains('done')), 'tick with empty fields uses the hint');
 ok(await bench.locator('.set-row').nth(2).locator('.pr').count() === 1, 'beating 92.5 lights a PR');
-ok(await page.locator('#rest').isVisible(), 'rest timer starts after a set');
+ok(await page.locator('#rest').isVisible() && await page.locator('#rest.up').count() === 1, 'rest timer starts after a set');
 await bench.locator('.set-row').nth(3).locator('[data-f="w"]').fill('97.5');
 await bench.locator('.set-row').nth(3).locator('[data-f="r"]').fill('8');
 await bench.locator('.set-row').nth(3).locator('[data-tick]').click();
 const vol = await page.textContent('#a-vol');
 ok(vol === '1,540 kg', `volume counts ticked sets (${vol})`);
+// Tapping a closed card opens it: the press holds at 40.
+await page.locator('.ex').nth(1).locator('[data-expand]').click();
+ok((await page.locator('.ex').nth(1).locator('.goal').textContent()) === '40 kg' && await page.locator('.ex').nth(1).locator('.goal.up').count() === 0 && await page.locator('.ex.open').count() === 1, 'press opens on a tap and holds at 40');
 const plank = page.locator('.ex').nth(3);
+await plank.locator('[data-expand]').click();
 await plank.locator('[data-f="t"]').fill('130');
 await plank.locator('[data-f="t"]').blur();
 await plank.locator('[data-tick]').click();
@@ -259,7 +266,15 @@ await page.waitForTimeout(200);
 ok(await lat.locator('.set-row').count() === latSets, 'Undo brings the set back');
 await dragBy(page, lat.locator('.set-row').first().locator('.set-no'), -40, 0);
 ok(await lat.locator('.set-row').count() === latSets, 'a short swipe springs back');
-await page.locator('.ex').first().locator('[data-exmenu]').click();
+// Ticking moves the blue edge on to the next set; unticking brings it back.
+await lat.locator('.set-row').first().locator('[data-f="w"]').fill('50');
+await lat.locator('.set-row').first().locator('[data-f="r"]').fill('10');
+await lat.locator('.set-row').first().locator('[data-tick]').click();
+ok(await lat.locator('.set-row').nth(1).evaluate((n) => n.classList.contains('cur')) && await lat.locator('.set-row.done').count() === 1, 'ticking a set makes the next one the set you are on');
+await lat.locator('.set-row').first().locator('[data-tick]').click();
+ok(await lat.locator('.set-row').first().evaluate((n) => n.classList.contains('cur') && !n.classList.contains('done')), 'unticking it makes it the set you are on again');
+// The ⋯ menu belongs to the open exercise.
+await page.locator('.ex.open [data-exmenu]').click();
 ok(await page.locator('.sheet .menu button', { hasText: 'Reorder exercises' }).count() === 1, 'workout menu offers Reorder exercises');
 // Sheets close with the round close in their head (the kit), not a Cancel row.
 ok(await page.locator('.sheet .sheet-head [data-x]').count() === 1 && await page.locator('.sheet [data-cancel]').count() === 0, 'the menu has one round close in its head');
@@ -273,7 +288,7 @@ await page.click('#resume');
 await page.waitForSelector('.ex');
 await page.reload();
 await page.waitForSelector('.ex');
-ok(await page.locator('.set-row.done').count() === 3, 'reload keeps ticked sets');
+ok(await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')).active.exercises.flatMap((x) => x.sets).filter((s) => s.done).length) === 3 && (await page.textContent('#a-vol')) === '1,540 kg', 'reload keeps ticked sets');
 
 // Finish
 await page.click('[data-finish]');
@@ -394,6 +409,7 @@ ok(await page.inputValue('[data-wkname]') === 'Pull + Upper' && await page.locat
 await page.locator('.ex').nth(3).scrollIntoViewIfNeeded();
 await page.screenshot({ path: out + '13-double.png' });
 const ub = page.locator('.ex').nth(3);
+await ub.locator('[data-expand]').click();
 await ub.locator('.set-row').first().locator('[data-f="w"]').fill('60');
 await ub.locator('.set-row').first().locator('[data-f="r"]').fill('10');
 await ub.locator('.set-row').first().locator('[data-tick]').click();

@@ -69,7 +69,7 @@ body {
   padding-bottom: calc(var(--tabs-h) + var(--safe-b) + 16px);
   overscroll-behavior-y: none;
 }
-body.full { padding-bottom: calc(var(--safe-b) + 96px); }
+body.full { padding-bottom: calc(var(--safe-b) + 136px); } /* room for the rest bar */
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -165,87 +165,130 @@ button.card:active { background: var(--card2); }
 .recs b { font-family: var(--cond); font-size: 24px; font-weight: 700; }
 
 /* ---------- active workout ---------- */
-/* Hevy's log screen: name and clock in the bar, one quiet stats line, sets straight after. */
+/* The approved Workout mockup (2026-12-06: Hevy standard on the kit). The bar holds the name and
+   clock; one stats line over a hairline; the exercise you are on is open (photo, blue rest, rep
+   target, the set table); every other exercise is a closed card under it. */
+.a-bar { padding: calc(var(--safe-t) + 14px) 16px 10px; }
+.a-bar [data-min] .ic { width: 18px; height: 18px; stroke-width: 2; }
+.a-finish { min-height: var(--tap); padding: 0 20px; font-size: 17px; }
 .a-mid { flex-direction: column; gap: 0; line-height: 1.2; min-width: 0; }
-.a-mid small { color: var(--ink2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.a-mid small { color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
 .wk-name {
   width: 100%; max-width: 46vw; border: 0; background: none; font-size: 17px; font-weight: 600; text-align: center;
   padding: 2px 0; margin: 0; border-radius: 0; text-overflow: ellipsis;
 }
-.a-stats { display: flex; gap: 22px; padding: 2px 16px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink2); }
-.a-stats b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.a-mid .wk-name { font-size: 19px; }
 .wk-name::placeholder { color: var(--ink3); }
 .wk-name:focus { outline: none; box-shadow: 0 2px 0 var(--edge); border-radius: 0; }
+.a-stats { display: flex; gap: 28px; padding: 4px 20px 14px; border-bottom: 1px solid var(--card2); font-size: 13px; color: var(--ink2); }
+.a-stats b { display: block; color: var(--ink); font-size: 19px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.a-list { padding: 0 12px; }
+.a-foot { padding-top: 16px; }
 
-.ex { padding: 14px 16px 16px; margin: 0 -16px; border-bottom: 8px solid #08090A; }
-.ex-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ex-name { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; font-size: 17px; text-align: left; padding: 2px 0; min-height: 44px; }
-.ex-head .icon-btn { margin-right: -6px; }
-.ex-note { width: 100%; border: 0; background: none; color: var(--ink2); font-size: 16px; line-height: 19.6px; padding: 0 4px 8px; }
-.ex-meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin: 4px 0 8px; color: var(--ink2); font-size: 14px; }
-.goal { color: var(--ink2); font-size: 14px; font-weight: 600; min-height: 32px; }
-.goal.up { color: var(--ink); }
-.goal.down { color: var(--ink); }
-.ex-note:focus { outline: none; color: var(--ink); }
+/* The open exercise: on the ground, 10 px between its parts. */
+.ex { position: relative; }
+.ex.open { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; }
+.ex.open + .ex { margin-top: 10px; }
+.ex.enter { animation: fade-in var(--t-move) var(--ease); }
+.ex-head { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+.ex-name { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; font-size: 17px; text-align: left; padding: 2px 0; min-height: var(--tap); }
+.ex-name span { overflow-wrap: anywhere; }
+.ex.open .ex-name { flex: 1; min-width: 0; font-size: 20px; line-height: 1.2; padding: 0; }
+.ex.open .ex-name .thumb { width: 48px; height: 48px; }
+.ex-meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: 14px; padding: 0 8px; min-height: 36px; color: rgba(255, 255, 255, .55); font-size: 15px; }
+/* The rest timer stays blue (Paul's ask): stopwatch and "Rest 1:30"; a tap changes it. */
+.rest-chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 4px; color: var(--accent); font-size: 17px; font-weight: 600; }
+.rest-chip .ic { width: 18px; height: 18px; }
+/* Today's weight, quiet beside the target; going up or coming back after a break, in white. A tap says why. */
+.goal { color: var(--ink2); font-size: 15px; font-weight: 600; min-height: 36px; }
+.goal.up, .goal.down { color: var(--ink); }
+.ex-note { display: block; width: auto; height: var(--tap); margin: 0 8px; padding: 0; border: 0; background: none; color: var(--ink2); font-size: 16px; }
+.ex-note:focus { outline: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--edge); }
 .ex-note::placeholder { color: var(--ink3); }
-.rest-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 14px; font-weight: 600; min-height: 32px; }
-.rest-chip .ic { width: 16px; height: 16px; }
 
-.sets { --cols: 40px minmax(0, 1fr) 68px 56px 50px; }
-.sets.k-r, .sets.k-t { --cols: 40px minmax(0, 1fr) 84px 50px; }
-.sets-head, .set-row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 6px; }
-.sets-head { font-size: 12px; font-weight: 600; color: var(--ink3); text-transform: uppercase; letter-spacing: .04em; padding: 0 4px 4px; }
-.sets-head span { text-align: center; }
-.sets-head span:nth-child(2) { text-align: left; }
-.sets-head .ic { width: 16px; height: 16px; vertical-align: -3px; }
-.set-swipe { position: relative; margin-bottom: 4px; border-radius: 10px; }
-.set-del { position: absolute; inset: 0; border-radius: 10px; background: var(--danger-bg); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; font-weight: 600; font-size: 14px; opacity: 0; }
+/* The set table: SET · LAST TIME · KG · REPS · tick, rows 56 px, 10 px apart. */
+.sets { display: grid; gap: 10px; --cols: 40px minmax(0, 1fr) 76px 60px 44px; }
+.sets.k-r, .sets.k-t { --cols: 40px minmax(0, 1fr) 92px 44px; }
+.sets-head, .set-row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 8px; }
+.sets-head { padding: 0 10px 0 13px; font-size: 12px; line-height: 14px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+.sets-head span:nth-child(n + 3) { text-align: center; }
+.set-swipe { position: relative; border-radius: var(--r-2); }
+.set-del { position: absolute; inset: 0; border-radius: var(--r-2); background: var(--danger-bg); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; font-weight: 600; font-size: 14px; opacity: 0; }
 .set-swipe.dragging .set-del { opacity: 1; }
-.set-row { position: relative; padding: 4px; border-radius: 10px; background-color: var(--bg); touch-action: pan-y; transition: background-color .2s, transform .2s var(--ease); }
-.set-row.done { background: linear-gradient(var(--good-soft), var(--good-soft)) var(--bg); }
-.set-no {
-  height: 40px; border-radius: 8px; font-weight: 700; background: var(--card2); display: grid; place-items: center; font-size: 15px;
+/* Three states. Later: on the ground, values dim. The one you are on: raised, a 3 px blue edge,
+   values white. Done: a faint green wash, cells gone, a filled green tick. Every fill is solid so the
+   red Delete under the row only shows when it is swiped. */
+.set-row {
+  position: relative; height: 56px; padding: 0 10px; border-left: 3px solid transparent; border-radius: var(--r-2);
+  background-color: var(--bg); touch-action: pan-y;
+  transition: background-color var(--t-move) var(--ease), border-color var(--t-move) var(--ease), transform var(--t-move) var(--ease);
 }
-.set-no.t-w { color: var(--ink2); }
-.set-no.t-d { color: var(--drop); }
-.set-no.t-f { color: var(--danger); }
-.prev { display: flex; align-items: center; gap: 6px; text-align: left; color: var(--ink2); font-size: 14px; white-space: nowrap; overflow: hidden; height: 44px; padding: 0 2px; }
+.set-row.cur { background-color: var(--card); border-left-color: var(--edge); }
+.set-row.done { background-color: var(--good-row); transition-duration: var(--t-exit); }
+.set-row .set-no { height: var(--tap); background: none; border-radius: var(--r-cell); font-size: 17px; font-weight: 600; color: var(--ink); }
+.set-no { display: grid; place-items: center; height: 40px; border-radius: var(--r-cell); font-weight: 700; background: var(--card2); font-size: 15px; }
+.set-no.t-w, .set-no.t-d, .set-no.t-f { color: var(--ink2); }
+.prev { display: flex; align-items: center; text-align: left; color: var(--ink3); font-size: 15px; white-space: nowrap; overflow: hidden; height: var(--tap); }
 .prev span { overflow: hidden; text-overflow: ellipsis; }
+/* A cell is drawn 40 high and taps 44: 2 px of see-through border. */
 .in {
-  width: 100%; height: 44px; border: 0; border-radius: 8px; background: var(--card2); text-align: center; font-family: var(--cond); font-weight: 600; font-size: 19px; padding: 0 4px;
+  width: 100%; height: var(--tap); padding: 0 2px; border: 2px solid transparent; border-radius: 10px;
+  background: var(--card2) padding-box; color: var(--ink3); text-align: center; font-weight: 600; font-size: 18px;
+  transition: background-color var(--t-move) var(--ease), color var(--t-move) var(--ease);
 }
-.in::placeholder { color: var(--ink2); font-weight: 500; }
-.in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
-.set-row.done .in, .set-row.done .set-no { background: transparent; }
-.tick { height: 44px; border-radius: 8px; background: var(--card2); display: grid; place-items: center; color: var(--ink3); }
-.set-row.cur .in { box-shadow: inset 0 0 0 1.5px var(--accent-bg); }
-.set-row.cur .in::placeholder { color: var(--ink); }
+.in::placeholder { color: inherit; opacity: 1; }
+.set-row.cur .in, .in:focus { color: var(--ink); }
+.in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.set-row.done .in { background-color: transparent; color: var(--ink); transition-duration: var(--t-exit); }
 .set-row.is-pr .in[data-f="w"] { color: var(--gold); }
-.set-row .pr { position: absolute; top: -4px; right: 118px; z-index: 1; }
-.tick .ic { width: 18px; height: 18px; stroke-width: 2.4; }
-.set-row.done .tick { background: var(--good); color: #fff; }
-.set-row.pop .tick { animation: pop .28s var(--ease); }
-@keyframes pop { 40% { transform: scale(1.15); } }
-.set-row.shake { animation: shake .3s; }
+.set-row .pr { position: absolute; top: 1px; right: 126px; z-index: 1; }
+/* The tick: an empty ring; ticked, the circle fills green and the check draws. */
+.tick { width: var(--tap); height: var(--tap); display: grid; place-items: center; }
+.tk { width: 30px; height: 30px; overflow: visible; }
+.tk circle { fill: transparent; stroke: var(--ring); stroke-width: 1.8; transition: fill var(--t-press) var(--ease), stroke var(--t-press) var(--ease); }
+.tk path { fill: none; stroke: var(--on-good); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset var(--t-exit) var(--ease-out); }
+.set-row.done .tk circle { fill: var(--good); stroke: var(--good); }
+.set-row.done .tk path { stroke-dashoffset: 0; }
+.set-row.shake { animation: shake var(--t-move) var(--ease); }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-.add-set { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 6px; border-radius: 8px; background: var(--card2); color: var(--ink); font-weight: 600; font-size: 15px; }
-.add-set:active { background: var(--line); }
-.add-set .ic { width: 16px; height: 16px; }
+.add-set { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); border-radius: var(--r-2); color: var(--ink2); font-weight: 600; font-size: 15px; }
+.add-set:active { background: var(--card); }
+.add-set .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+
+/* A closed exercise: a raised card, photo, name, its rest in blue, target and last time, a chevron.
+   The whole card opens it (one stretched button); the rest timer sits above that and changes the rest. */
+.ex.shut { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 16px 18px; border-radius: var(--r-2); background: var(--card); transition: var(--press), background-color var(--t-press) var(--ease); }
+.ex.shut:has(.ex-open:active) { scale: .97; }
+.ex-open { position: absolute; inset: 0; border-radius: inherit; }
+.ex.shut .thumb { width: 44px; height: 44px; }
+.ex-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ex-txt b { font-size: 18px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.ex-sub { display: block; padding: 0; min-height: 0; font-size: 14px; line-height: 1.35; }
+.ex-sub .rest-chip { position: relative; z-index: 1; height: auto; padding: 0; gap: 5px; font-size: 14px; vertical-align: top; }
+.ex-sub .rest-chip .ic { width: 14px; height: 14px; }
+.donec { display: inline-flex; align-items: center; gap: 4px; color: var(--good); font-weight: 600; }
+.donec .ic { width: 14px; height: 14px; stroke-width: 2.6; }
+.ex.shut > .ic { color: var(--ink3); width: 18px; height: 18px; }
+.ex.shut + .a-foot, .ex.open + .a-foot { margin-top: 0; }
 
 /* ---------- rest timer ---------- */
+/* A floating card at the bottom: it glides up over --t-sheet when a set is ticked and away over --t-exit. */
 .rest {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  background: var(--card); border-top: 1px solid var(--line);
-  padding: 0 16px calc(var(--safe-b) + 12px);
-  border-radius: 16px 16px 0 0; overflow: hidden;
+  position: fixed; left: 12px; right: 12px; bottom: max(24px, calc(var(--safe-b) + 8px)); z-index: 20;
+  max-width: 616px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;
+  border-radius: var(--r-3); background: var(--card2); box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  transform: translateY(calc(100% + 40px + var(--safe-b))); visibility: hidden;
+  transition: transform var(--t-exit) var(--ease), visibility 0s linear var(--t-exit);
 }
-.rest-bar { height: 4px; margin: 0 -16px 12px; background: var(--line); }
-.rest-bar i { display: block; height: 100%; background: var(--accent-bg); transform-origin: left; transition: transform .5s linear; }
-.rest-row { display: flex; align-items: center; gap: 8px; max-width: 608px; margin: 0 auto; }
-.rest-mid { flex: 1; display: grid; justify-items: start; line-height: 1.1; }
-.rest-label { font-size: 12px; color: var(--ink2); }
-.rest-mid b { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rest .pill { min-height: 44px; border-radius: 10px; }
+.rest.up { transform: none; visibility: visible; transition: transform var(--t-sheet) var(--ease), visibility 0s; }
+.rest-row { display: flex; align-items: center; gap: 8px; }
+.rest-mid { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rest-label { font-size: 14px; color: var(--ink2); }
+.rest-mid b { font-size: 30px; line-height: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rest .pill { width: 52px; min-height: var(--tap); padding: 0; border-radius: var(--r-pill); background: var(--pill); color: var(--ink); font-size: 15px; }
+.rest .pill[data-rest="skip"] { width: auto; padding: 0 16px; }
+.rest-bar { height: 4px; border-radius: var(--r-pill); background: var(--pill); overflow: hidden; }
+.rest-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: rgba(255, 255, 255, .55); transform-origin: left; transition: transform .5s linear; }
 .rest.over .rest-mid b, .rest.over .rest-label { color: var(--good); }
 
 /* ---------- resume bar + tabs ---------- */
@@ -528,10 +571,6 @@ a.btn { text-decoration: none; color: inherit; }
 .range select:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--edge); }
 
 /* active workout */
-.ex-head .ex-name span { overflow-wrap: anywhere; }
-.ex-meta { display: flex; align-items: center; gap: 14px; color: var(--ink2); font-size: 14px; }
-.in.up::placeholder { color: var(--up); font-weight: 600; }
-.set-row.done .tick { background: var(--good); }
 .pr { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #1A1405; background: var(--gold); border-radius: var(--r-1); padding: 1px 5px; flex: none; }
 
 /* summary */
@@ -586,6 +625,12 @@ a.btn { text-decoration: none; color: inherit; }
   .sheet { transform: none; opacity: 0; transition: opacity var(--t-exit) var(--ease); }
   .sheet-wrap.open .sheet { opacity: 1; transition-duration: var(--t-sheet); }
   .set-row.shake { animation: none; }
+  /* The rest bar fades in place; the tick fills and its check fades in, no stroke drawing. */
+  .rest { transform: none; opacity: 0; transition: opacity var(--t-exit) var(--ease), visibility 0s linear var(--t-exit); }
+  .rest.up { transform: none; opacity: 1; transition: opacity var(--t-sheet) var(--ease), visibility 0s; }
+  .tk path { stroke-dashoffset: 0; opacity: 0; transition: opacity var(--t-press) var(--ease); }
+  .set-row.done .tk path { opacity: 1; }
+  .ex.shut:has(.ex-open:active) { scale: none; opacity: .6; }
   .done-mark .ic { animation: fade-in var(--t-move) var(--ease) 150ms backwards; }
   /* No flipping photo: tap it to see the finish position. */
   .flip img.b { animation: none !important; opacity: 0; }
@@ -635,8 +680,9 @@ button.icon-btn, .btn.sm, button.link, button.set-no, .rest-chip, .goal, .steppe
 button.icon-btn::after, .btn.sm::after, button.link::after, button.set-no::after, .rest-chip::after, .goal::after, .stepper button::after, .seg.sm button::after, .toast-undo::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
-/* Rest and the target weight sit 4 px under the exercise name and 8 px over what follows: 4 up, 8 down. */
-.rest-chip::after, .goal::after { top: -4px; height: auto; bottom: -8px; transform: translateX(-50%); }
+/* The open exercise's rest and today's weight are drawn 36 high: 4 px more up and down. On a closed
+   card the rest reaches 44 high over its line, above the card's own button. */
+.ex.open .rest-chip::after, .goal::after { top: -4px; height: auto; bottom: -4px; transform: translateX(-50%); }
 /* Routine editor. The two set buttons reach inwards, over the number between them; reorder and
    remove get the 10 px between them that two 44 px targets need. */
 .stepper button::after { left: 0; width: 44px; top: -5px; height: 44px; transform: none; }
@@ -647,11 +693,9 @@ button.icon-btn::after, .btn.sm::after, button.link::after, button.set-no::after
 .range select, .set-line select { box-sizing: content-box; border: 5px solid transparent; margin: -5px; background-clip: padding-box; }
 .range select { border-radius: 17px; }
 .set-line select { border-radius: 17px; outline-offset: -3px; }
-/* The note: 16 px type (iOS zooms into anything smaller). Same row height and text line as before
-   (10 px on top: the 8 under the line above, which it shares, and the 2 the text line used to leave); the tap area runs 44 px down, over the column titles. */
-.ex-note { display: block; position: relative; height: 44px; padding-bottom: 24.4px; margin: 10px 0 -16.4px; }
-/* The workout name in the bar: drawn where it was, tap area 8 px up and 11.6 px down (over the clock). */
-.a-mid .wk-name { position: relative; height: 44px; padding: 0 0 3.6px; margin: -8px 0 -11.6px; }
-.a-mid .wk-name:focus { box-shadow: none; background: linear-gradient(var(--edge), var(--edge)) no-repeat 0 calc(100% - 9.6px) / 100% 2px; }
+/* The note is 16 px type (iOS zooms into anything smaller) in a 44 px field (above). */
+/* The workout name in the bar: its 23 px line drawn in place, the tap area 10.5 px up and down (over the clock). */
+.a-mid .wk-name { position: relative; height: 44px; padding: 0; margin: -10.5px 0; }
+.a-mid .wk-name:focus { box-shadow: none; background: linear-gradient(var(--edge), var(--edge)) no-repeat 0 calc(100% - 9px) / 100% 2px; }
 /* The routine name has nothing to lean on: it is 44 px high. */
 .pad > .wk-name { height: 44px; }
