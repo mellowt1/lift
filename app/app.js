@@ -235,10 +235,21 @@ document.addEventListener('click', (e) => {
 $('#resume').addEventListener('click', () => go({ view: 'active' }));
 
 // ---------- sheets ----------
+// A kit timing in ms, read from the stylesheet (reduced motion changes them there).
+const ms = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v)) || 0;
 function openSheet(inner, { tall = false, onClose } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="scrim"></div><div class="sheet${tall ? ' tall' : ''}" role="dialog" aria-modal="true"><div class="grab"></div>${inner}</div>`;
+  const sheet = wrap.querySelector('.sheet');
+  // The kit's head row: the title on the left, one round close (44 px) on the right.
+  const x = `<button class="sheet-x" data-x aria-label="Close">${icon('x')}</button>`;
+  const head = sheet.querySelector(':scope > .pick-head');
+  const title = sheet.querySelector(':scope > .sheet-title, :scope > .pick-head > .sheet-title');
+  if (title) sheet.setAttribute('aria-label', title.textContent);
+  if (head) head.insertAdjacentHTML('beforeend', x);
+  else if (title) title.outerHTML = `<div class="sheet-head">${title.outerHTML}${x}</div>`;
+  else sheet.querySelector('.grab').insertAdjacentHTML('afterend', `<div class="sheet-head"><span class="sheet-title"></span>${x}</div>`);
   $('#sheets').append(wrap);
   requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
   let closed = false;
@@ -246,11 +257,11 @@ function openSheet(inner, { tall = false, onClose } = {}) {
     if (closed) return;
     closed = true;
     wrap.classList.remove('open');
-    setTimeout(() => wrap.remove(), 240);
+    setTimeout(() => wrap.remove(), ms('--t-exit') + 40);
     onClose?.();
   };
   wrap.querySelector('.scrim').addEventListener('click', close);
-  const sheet = wrap.querySelector('.sheet');
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) close(); });
   swipeToClose(sheet, wrap.querySelector('.scrim'), close);
   return { el: sheet, close };
 }
@@ -298,10 +309,10 @@ function swipeToClose(sheet, scrim, close) {
   sheet.addEventListener('touchcancel', end);
 }
 
+// A short menu. It closes with the round close in its head, a tap outside it or a pull down.
 function actionSheet(title, items) {
   const s = openSheet(`${title ? `<p class="sheet-title">${esc(title)}</p>` : ''}
-    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('')}</div>
-    <button class="btn ghost block" data-cancel>Cancel</button>`);
+    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('')}</div>`);
   s.el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -350,8 +361,8 @@ function peekExercise(id, { multi, picked, onPick }) {
   const last = times ? previousSets(done, id).filter((x) => x.type !== 'w').slice(0, 3) : [];
   const on = picked.includes(id);
   const s = openSheet(`
+    <p class="sheet-title">${esc(e.name)}</p>
     <div class="peek-body">
-      <p class="sheet-title peek-title">${esc(e.name)}</p>
       <p class="sheet-text">${esc(e.muscle)} · ${esc(e.equip)} · ${times ? `done ${times}×${last.length ? `, last ${last.map((x) => setText(x, e.kind)).join(', ')}` : ''}` : 'not done yet'}</p>
       ${photosHtml(e, info)}
       ${howToHtml(e, info)}

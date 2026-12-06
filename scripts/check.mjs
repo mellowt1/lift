@@ -261,7 +261,9 @@ await dragBy(page, lat.locator('.set-row').first().locator('.set-no'), -40, 0);
 ok(await lat.locator('.set-row').count() === latSets, 'a short swipe springs back');
 await page.locator('.ex').first().locator('[data-exmenu]').click();
 ok(await page.locator('.sheet .menu button', { hasText: 'Reorder exercises' }).count() === 1, 'workout menu offers Reorder exercises');
-await page.locator('.sheet [data-cancel]').click();
+// Sheets close with the round close in their head (the kit), not a Cancel row.
+ok(await page.locator('.sheet .sheet-head [data-x]').count() === 1 && await page.locator('.sheet [data-cancel]').count() === 0, 'the menu has one round close in its head');
+await page.locator('.sheet [data-x]').click();
 await page.waitForTimeout(300);
 
 // Minimise, resume, reload

@@ -13,6 +13,7 @@
   --ink: rgba(255, 255, 255, .92);
   --ink2: rgba(255, 255, 255, .6);
   --ink3: rgba(255, 255, 255, .5);
+  --sheet: #1E2125;           /* a sheet: the cell grey */
   --ink-solid: #ECECED;       /* white as a fill (a chosen chip, a gym day, the chart tip), dark text on it */
   --ring: rgba(255, 255, 255, .38);   /* an empty tick: 3.5:1 on the ground, on raised and on cells */
   /* Colour means one thing. Blue: your action, the set you are on, the rest timer. */
@@ -372,33 +373,43 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 .foot { text-align: center; color: var(--ink3); font-size: 12px; margin: 24px 0 8px; }
 
 /* ---------- sheets ---------- */
+/* One sheet (the kit): 20 px top corners, a grabber, one head row (the title left, one round close
+   right, app.js adds it), the main action at the bottom. In over --t-sheet, out over --t-exit; a pull
+   down closes it. Inside, cells and soft fills step up one grey so they still read on the sheet. */
 .sheet-wrap { position: fixed; inset: 0; z-index: 50; }
-.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .22s; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity var(--t-exit) var(--ease); }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto;
-  background: var(--card); border-radius: 18px 18px 0 0;
+  background: var(--sheet); border-radius: var(--r-3) var(--r-3) 0 0;
   padding: 8px 16px calc(var(--safe-b) + 16px);
   max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
-  transform: translateY(100%); transition: transform .26s var(--ease);
+  transform: translateY(100%); transition: transform var(--t-exit) var(--ease);
+  --card2: var(--pill); --line: rgba(255, 255, 255, .1);
 }
 .sheet.tall { height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
-.sheet-wrap.open .scrim { opacity: 1; }
-.sheet-wrap.open .sheet { transform: none; }
-.grab { width: 36px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; flex: none; }
-.sheet-title { font-weight: 700; font-size: 17px; margin: 4px 0 12px; }
+.sheet-wrap.open .scrim { opacity: 1; transition-duration: var(--t-sheet); }
+.sheet-wrap.open .sheet { transform: none; transition-duration: var(--t-sheet); }
+.grab { width: 36px; height: 5px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .2); margin: 0 auto 4px; flex: none; }
+.sheet-head { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin: 0 0 12px; flex: none; }
+.sheet-head .sheet-title { flex: 1; min-width: 0; margin: 0; }
+.sheet-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin-right: -4px; border-radius: var(--r-pill); background: var(--pill); color: var(--ink2); }
+.sheet-x .ic { width: 16px; height: 16px; stroke-width: 2.6; }
+.sheet-title { font-weight: 600; font-size: 17px; line-height: 1.25; margin: 4px 0 12px; }
 .sheet-text { color: var(--ink2); margin: -4px 0 16px; }
-.menu { display: grid; background: var(--card2); border-radius: 12px; overflow: hidden; }
-.menu button { min-height: 50px; text-align: left; padding: 0 16px; font-weight: 500; }
+.menu { display: grid; background: var(--card2); border-radius: var(--r-2); overflow: hidden; }
+.menu button { min-height: var(--row); text-align: left; padding: 0 16px; font-weight: 500; }
 .menu button + button { border-top: 1px solid var(--line); }
 .menu button:active { background: var(--line); }
 .menu .danger { color: var(--danger); }
 .menu + .btn { margin-bottom: 0; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
-.pick-head { display: flex; justify-content: space-between; align-items: center; }
-.pick-head .sheet-title { margin: 0; }
+.pick-head { display: flex; align-items: center; gap: 4px; min-height: var(--tap); flex: none; }
+.pick-head .sheet-title { flex: 1; margin: 0; }
+.pick-head .link { padding: 0 10px; }
 .sheet .search { background: var(--card2); flex: none; margin-top: 8px; }
 .sheet .chip { background: var(--card2); }
-.sheet .chip.on { background: var(--ink); }
+.sheet .chip.on { background: var(--ink-solid); }
+.sheet .seg button.on { background: #3A3F45; }
 .sheet .chips, .sheet .chipbox { flex: none; }
 .chips.sub { padding-top: 0; }
 .chips.sub .chip { height: 28px; font-size: 12px; }
@@ -407,10 +418,9 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 .pick-row:has(.pick-main:active) { background: var(--card2); }
 .pick-peek { position: relative; flex: none; padding: 8px 6px 8px 8px; border-radius: var(--r-2); }
 .pick-peek:active .thumb { opacity: .7; }
-.peek-dot { position: absolute; right: 0; bottom: 4px; width: 17px; height: 17px; border-radius: 50%; background: var(--card2); border: 1.5px solid var(--card); color: var(--ink2); font: 700 11px/14px var(--cond); text-align: center; }
+.peek-dot { position: absolute; right: 0; bottom: 4px; width: 17px; height: 17px; border-radius: 50%; background: var(--card2); border: 1.5px solid var(--sheet); color: var(--ink2); font: 700 11px/14px var(--cond); text-align: center; }
 .pick-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 8px 10px 6px; min-height: 56px; }
 .peek-body { flex: 1; overflow-y: auto; margin: 0 -16px; padding: 0 16px 12px; overscroll-behavior: contain; }
-.peek-title { margin-bottom: 4px; }
 .peek-body .flip { margin: 4px 0 16px; border-radius: var(--r-2); }
 .peek-go { flex: none; margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .pick-row.on { background: rgba(255, 255, 255, .06); }
@@ -572,6 +582,9 @@ a.btn { text-decoration: none; color: inherit; }
   /* Press: no movement, the tap dims instead. */
   :where(button, a[href], summary):not(:disabled):active { scale: none; opacity: .6; }
   .toast, .toast.show { transform: translate(-50%, 0); }
+  /* A sheet fades in place; a pull still moves it with the finger. */
+  .sheet { transform: none; opacity: 0; transition: opacity var(--t-exit) var(--ease); }
+  .sheet-wrap.open .sheet { opacity: 1; transition-duration: var(--t-sheet); }
   .set-row.shake { animation: none; }
   .done-mark .ic { animation: fade-in var(--t-move) var(--ease) 150ms backwards; }
   /* No flipping photo: tap it to see the finish position. */
