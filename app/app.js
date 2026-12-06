@@ -6,6 +6,14 @@ import {
   hevyWorkouts, kindFromSets, matchExercise, routinesFromHistory, daysFromHistory, autoSend, backupOk, mergeBackup, parseStore, timedFetch, askError, ASK_MS, SEND_MS,
 } from './logic.js';
 
+// ---------- features off ----------
+// Hidden from the screen only (Paul, 2026-12-06: "hide from UI, keep data"): saved data, code and the
+// paul-hub routes all stay. To bring a feature back, take its name out of this list.
+//   extras: routines outside the rotation (Routines › Extras, Save to extras in Ask, Start <extra> on Today)
+//   hr:     heart rate from AirPods (Profile › Heart rate, the Heart rate card, the "Lift start" Shortcut)
+const OFF = new Set(['extras', 'hr']);
+const isOn = (f) => !OFF.has(f);
+
 // ---------- storage ----------
 // Everything lives in one localStorage record on this device. Export in Profile is the backup.
 // The key stays lift.v1 so Lift 1 data carries over; Lift 2 only adds fields.
@@ -1160,7 +1168,7 @@ $('#view').addEventListener('click', (e) => {
     actionSheet('Make this one next', [...db.routines.map((x) => ({
       label: x.name + (x === r ? '  ✓' : ''),
       fn: () => { db.plan.pick = x.id; save(); rerender(); },
-    })), ...db.extras.map((x) => ({ label: `Start ${x.name}`, fn: () => startExtra(x) }))]);
+    })), ...(isOn('extras') ? db.extras : []).map((x) => ({ label: `Start ${x.name}`, fn: () => startExtra(x) }))]);
     return;
   }
   const day = t.closest('[data-day]');
@@ -1192,7 +1200,7 @@ VIEWS.routines = () => {
 
 // ---------- extras ----------
 function extrasHtml() {
-  if (!db.extras.length) return '';
+  if (!isOn('extras') || !db.extras.length) return '';
   return `<div class="sec-head"><h2>Extras</h2><small>outside the rotation</small></div>
     ${db.extras.map((x) => `<div class="card routine" data-xid="${x.id}">
         <div class="routine-top"><b>${esc(x.name)}</b><button class="icon-btn" data-xmenu aria-label="${esc(x.name)} options">${icon('more')}</button></div>
@@ -1612,9 +1620,10 @@ function askRoutineHtml(r) {
     return `<div class="t-row">${e ? thumb(e) : `<span class="thumb glyph">${icon('plus')}</span>`}<span class="t-txt"><b>${esc(it.name)}</b><small>${it.sets} × ${esc(targetText(it))}${e ? '' : ' · new to Lift'}</small></span></div>`;
   }).join('');
   return `<div class="card routine x-claude">
-      <div class="routine-top"><b>${esc(r.name)}</b><span class="badge">Extra</span></div>
+      <div class="routine-top"><b>${esc(r.name)}</b>${isOn('extras') ? '<span class="badge">Extra</span>' : ''}</div>
       <div class="x-rows">${rows}</div>
-      <div class="row2"><button class="btn primary" data-xgo>${icon('play')}Start now</button><button class="btn soft" data-xkeep${ask.kept ? ' disabled' : ''}>${ask.kept ? 'Saved to extras' : 'Save to extras'}</button></div>
+      ${isOn('extras') ? `<div class="row2"><button class="btn primary" data-xgo>${icon('play')}Start now</button><button class="btn soft" data-xkeep${ask.kept ? ' disabled' : ''}>${ask.kept ? 'Saved to extras' : 'Save to extras'}</button></div>`
+        : `<button class="btn primary block" data-xgo>${icon('play')}Start now</button>`}
     </div>`;
 }
 // Saved once per answer; Start now saves it too, so the workout's extra is in the list.
@@ -1747,7 +1756,7 @@ $('#view').addEventListener('input', (e) => { if (cur().view === 'find' && e.tar
 $('#view').addEventListener('submit', (e) => { if (cur().view === 'find' && e.target.matches('[data-askform]')) { e.preventDefault(); $('[data-askq]').blur(); askClaude(); } });
 $('#view').addEventListener('click', (e) => {
   if (cur().view !== 'find') return;
-  if (e.target.closest('[data-xkeep]') && ask.routine) { keepClaudeRoutine(); $('[data-askout]').innerHTML = askHtml(); toast('Saved under Routines › Extras'); return; }
+  if (e.target.closest('[data-xkeep]') && ask.routine && isOn('extras')) { keepClaudeRoutine(); $('[data-askout]').innerHTML = askHtml(); toast('Saved under Routines › Extras'); return; }
   if (e.target.closest('[data-xgo]') && ask.routine) { startExtra(keepClaudeRoutine()); return; }
   const add = e.target.closest('[data-add]');
   if (add) {
@@ -2198,7 +2207,7 @@ async function restoreFromHub(quiet = false) {
 // average, peak, calories, the line and a number per exercise with the workout.
 const HR_SHORTCUT = 'Lift heart rate';
 const HR_START_SHORTCUT = 'Lift start';
-const hrOn = () => !!(db.settings.hr?.on && db.settings.hub);
+const hrOn = () => isOn('hr') && !!(db.settings.hr?.on && db.settings.hub);
 let hrWaiting = 0;
 async function fetchHr(wk) {
   try {
@@ -2225,7 +2234,7 @@ async function fillHr() {
   return got;
 }
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible' || !isOn('hr')) return;
   const asked = hrWaiting && Date.now() - hrWaiting < 10 * 60000;
   hrWaiting = 0;
   const got = await fillHr();
@@ -2240,6 +2249,7 @@ function hrLine(line) {
   return `<svg class="hr-line" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 }
 function hrCard(wk) {
+  if (!isOn('hr')) return '';
   const h = wk.hr;
   if (!h) {
     if (!hrOn() || Date.now() - wk.end > 7 * 86400000) return '';
@@ -2254,12 +2264,13 @@ function hrCard(wk) {
   </div>`;
 }
 $('#view').addEventListener('click', (e) => {
-  if (!e.target.closest('[data-hrget]')) return;
+  if (!isOn('hr') || !e.target.closest('[data-hrget]')) return;
   hrWaiting = Date.now();
   location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(HR_SHORTCUT);
 });
 
 function hrSettings() {
+  if (!isOn('hr')) return '';
   const h = db.settings.hr || {};
   return `<h2 class="month">Heart rate</h2>
     <div class="card settings">

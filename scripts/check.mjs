@@ -3,7 +3,7 @@
 // Hevy CSV, then screenshots each screen to screenshots/. Needs `npm run serve` on PORT (default 8093).
 //   node scripts/check.mjs            (ENGINE=webkit for Safari's engine)
 import { createRequire } from 'node:module';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require('playwright'); } catch { pw = require('../../kitchen/node_modules/playwright'); }
@@ -441,18 +441,28 @@ const askedHome = sent.filter((x) => x.url.endsWith('/ask')).pop();
 ok(askedHome.body.more.includes('Dead Bug') && !askedHome.body.more.includes('Plank'), 'Ask sends no-gym names Lift has only in More');
 ok((await page.textContent('.x-claude')).includes('3 × 40 s') && (await page.textContent('.x-claude')).includes('new to Lift'), 'routine card: holds in seconds, a new exercise marked');
 await page.screenshot({ path: out + '16-ask-routine.png' });
-await page.click('[data-xkeep]');
+// Extras can be switched off (OFF in app.js): then the card has Start now only, and the routine is
+// still kept in extras, out of sight.
+const extrasOn = (await page.locator('[data-xkeep]').count()) > 0;
+if (extrasOn) await page.click('[data-xkeep]');
+else {
+  ok(!(await page.locator('.x-claude .badge').count()), 'extras off: no Save to extras, no Extra badge');
+  await page.click('[data-xgo]');
+  await page.waitForSelector('.ex-meta');
+}
 const ex = await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')));
 const home = ex.extras[0];
 ok(ex.extras.length === 1 && ex.routines.length === 3 && home.items.length === 3 && home.items[1].exId === 'plank' && home.items[1].target === '40 s' && home.items[0].target === '10–12 reps'
-  && ex.custom.some((c) => c.name === 'Hollow Body Hold' && c.kind === 't'), 'Save to extras: three items, rotation untouched, Hollow Body Hold made');
-await page.click('[data-xkeep]').catch(() => {});
-ok((await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')).extras.length)) === 1, 'saved once');
-await page.goBack();
-await page.waitForSelector('[data-xid]');
-await page.screenshot({ path: out + '17-extras.png', fullPage: true });
-await page.click('[data-xid] [data-xstart]');
-await page.waitForSelector('.ex-meta');
+  && ex.custom.some((c) => c.name === 'Hollow Body Hold' && c.kind === 't'), 'Ask routine kept: three items, rotation untouched, Hollow Body Hold made');
+if (extrasOn) {
+  await page.click('[data-xkeep]').catch(() => {});
+  ok((await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')).extras.length)) === 1, 'saved once');
+  await page.goBack();
+  await page.waitForSelector('[data-xid]');
+  await page.screenshot({ path: out + '17-extras.png', fullPage: true });
+  await page.click('[data-xid] [data-xstart]');
+  await page.waitForSelector('.ex-meta');
+}
 const act = await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')).active);
 ok(act.name === 'Home abs' && act.extraId === home.id && !act.routineId, 'Start runs the extra with no routine');
 ok((await page.locator('.ex-meta', { hasText: '× 40 s' }).count()) >= 1, 'workout shows the hold time');
@@ -460,11 +470,22 @@ await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('lift.v1')
 await page.reload();
 await page.waitForSelector('.next-name');
 ok((await page.textContent('.next-name')) === 'Push', 'rotation still has Push next (the extra did not move it)');
+if (!extrasOn) {
+  await page.click('[data-pick]');
+  await page.waitForTimeout(400);
+  ok(!(await page.getByText('Start Home abs').count()), 'extras off: Do another routine lists the rotation only');
+  await page.reload();
+  await page.waitForSelector('.next-name');
+  await page.click('[data-tab="routines"]');
+  ok(!(await page.locator('[data-xid]').count()), 'extras off: Routines has no Extras section');
+}
 if (process.env.DEBUG) console.log(JSON.stringify(home), ex.routines.length, JSON.stringify(ex.custom));
 
 await page.click('[data-tab="profile"]');
 await page.waitForSelector('[data-bars] svg');
 await page.screenshot({ path: out + '12-profile.png' });
+// Features switched off in app.js (const OFF) must not show.
+if (/const OFF = new Set\(\[[^\]]*'hr'/.test(readFileSync(new URL('../app/app.js', import.meta.url), 'utf8'))) ok(!(await page.locator('[data-hron]').count()), 'heart rate off: Profile has no Heart rate settings');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 ok(!overflow, 'no sideways scroll');
 ok(!errors.length, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
