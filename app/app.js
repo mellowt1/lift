@@ -789,7 +789,14 @@ function shortSet(s, kind) {
   if (kind === 'wr') return `${fmtW(s.w || 0, unit())} × ${s.r ?? 0}`;
   return setText(s, kind);
 }
-const TICK = '<svg class="tk" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14.1"/><path d="M9.6 15.4l3.6 3.6 7.2-7.6"/></svg>';
+// The tick is the kit's "cooked" glyph drawn as real children, so app.css styles its circle and its
+// check apart (an empty ring; done, a filled disc and a check that draws). Generated: npm run icons-check -- --fix
+const KIT_ICONS = {
+// kit:begin
+  'cooked': '<circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/>',
+// kit:end
+};
+const TICK = `<svg class="tk" viewBox="0 0 24 24" aria-hidden="true">${KIT_ICONS.cooked}</svg>`;
 
 function setRow(ex, s, j, prev, kind, rec) {
   let n = 0;
@@ -1449,8 +1456,8 @@ VIEWS.routine = (v) => {
           </span>
         </div>
         <div class="r-ctl">
-          <span class="stepper"><button data-step="-1" aria-label="Fewer sets">−</button><b>${it.sets}</b><small>sets</small><button data-step="1" aria-label="More sets">+</button></span>
-          ${lo ? `<label class="range"><span class="vh">Rep range</span><select data-range aria-label="Rep range">${RANGES.map(([a, b]) => `<option value="${a}-${b}"${a === lo && b === hi ? ' selected' : ''}>${a}–${b} reps</option>`).join('')}${RANGES.some(([a, b]) => a === lo && b === hi) ? '' : `<option value="${lo}-${hi}" selected>${lo}–${hi} reps</option>`}</select></label>` : ''}
+          <span class="stepper"><button data-step="-1" aria-label="Fewer sets">${icon('minus')}</button><b>${it.sets}</b><small>sets</small><button data-step="1" aria-label="More sets">${icon('plus')}</button></span>
+          ${lo ? `<label class="range"><span class="vh">Rep range</span><select data-range aria-label="Rep range">${RANGES.map(([a, b]) => `<option value="${a}-${b}"${a === lo && b === hi ? ' selected' : ''}>${a}–${b} reps</option>`).join('')}${RANGES.some(([a, b]) => a === lo && b === hi) ? '' : `<option value="${lo}-${hi}" selected>${lo}–${hi} reps</option>`}</select>${icon('down', 'sel-chev')}</label>` : ''}
         </div>
       </div>`;
       }).join('')}
@@ -1966,7 +1973,7 @@ function lineChart(host, pts) {
   const ticks = [lo, (lo + hi) / 2, hi];
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
   const last = pts[pts.length - 1];
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Progress chart, ${pts.length} sessions">
+  host.innerHTML = `<svg data-art viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Progress chart, ${pts.length} sessions">
     ${ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${fmtNum(v < 100 ? v : Math.round(v))}</text>`).join('')}
     <text class="axis" x="${L}" y="${H - 6}">${shortFmt.format(t0)}</text>
     <text class="axis" x="${W - R}" y="${H - 6}" text-anchor="end">${shortFmt.format(t1)}</text>
@@ -2002,18 +2009,18 @@ function barChart(host, weeks) {
   const lines = max <= 4 ? Array.from({ length: max }, (_, i) => i + 1) : [Math.round(max / 2), max];
   const slot = (W - L - R) / weeks.length, bw = Math.min(22, slot - 6);
   const y = (v) => T + (1 - v / max) * (H - T - B);
-  const bars = weeks.map((w, i) => {
-    const cx = L + slot * (i + 0.5);
-    const top = y(w.count), base = H - B;
-    const h = base - top;
-    const shape = w.count ? `<path class="bar${i === weeks.length - 1 ? ' now' : ''}" d="M${cx - bw / 2},${base} V${top + Math.min(4, h)} Q${cx - bw / 2},${top} ${cx - bw / 2 + 4},${top} H${cx + bw / 2 - 4} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + Math.min(4, h)} V${base} Z"/>` : '';
-    const lbl = i % 3 === (weeks.length - 1) % 3 ? `<text class="axis" x="${cx}" y="${H - 6}" text-anchor="middle">${i === weeks.length - 1 ? 'This wk' : shortFmt.format(w.start)}</text>` : '';
-    return `${shape}${lbl}<rect class="hit" data-i="${i}" x="${cx - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
-  }).join('');
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Workouts per week, last ${weeks.length} weeks">
+  // A chart, not a glyph: data-art keeps it out of the icon check (scripts/icons-check.mjs).
+  host.innerHTML = `<svg data-art viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Workouts per week, last ${weeks.length} weeks">
     <line class="grid" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>
     ${lines.map((v) => `<line class="grid faint" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
-    ${bars}</svg><div class="tip" hidden></div>`;
+    ${weeks.map((w, i) => {
+      const cx = L + slot * (i + 0.5);
+      const top = y(w.count), base = H - B;
+      const h = base - top;
+      const shape = w.count ? `<path class="bar${i === weeks.length - 1 ? ' now' : ''}" d="M${cx - bw / 2},${base} V${top + Math.min(4, h)} Q${cx - bw / 2},${top} ${cx - bw / 2 + 4},${top} H${cx + bw / 2 - 4} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + Math.min(4, h)} V${base} Z"/>` : '';
+      const lbl = i % 3 === (weeks.length - 1) % 3 ? `<text class="axis" x="${cx}" y="${H - 6}" text-anchor="middle">${i === weeks.length - 1 ? 'This wk' : shortFmt.format(w.start)}</text>` : '';
+      return `${shape}${lbl}<rect class="hit" data-i="${i}" x="${cx - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
+    }).join('')}</svg><div class="tip" hidden></div>`;
   const tip = host.querySelector('.tip');
   host.querySelector('svg').addEventListener('pointerover', (ev) => {
     const h = ev.target.closest('.hit');
@@ -2420,7 +2427,7 @@ function hrLine(line) {
   const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), lo = Math.min(...ys) - 5, hi = Math.max(...ys) + 5;
   const pts = line.map(([x, y]) => `${(((x - x0) / (x1 - x0 || 1)) * 300).toFixed(1)},${(56 - ((y - lo) / (hi - lo)) * 52).toFixed(1)}`).join(' ');
-  return `<svg class="hr-line" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+  return `<svg class="hr-line" data-art viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 }
 function hrCard(wk) {
   if (!isOn('hr')) return '';

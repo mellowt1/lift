@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test test/logic.test.mjs",
     "serve": "node scripts/serve.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "icons-check": "node scripts/icons-check.mjs",
+    "icons-baseline": "node scripts/icons-baseline.mjs"
   }
 }

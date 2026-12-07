@@ -242,18 +242,19 @@ button.card:active { background: var(--card2); }
 .set-row.done .in { background-color: transparent; color: var(--ink); transition-duration: var(--t-exit); }
 .set-row.is-pr .in[data-f="w"] { color: var(--gold); }
 .set-row .pr { position: absolute; top: 1px; right: 126px; z-index: 1; }
-/* The tick: an empty ring; ticked, the circle fills green and the check draws. */
+/* The tick: the kit's "cooked" glyph (TICK in app.js). An empty ring; ticked, the circle fills green and
+   the check draws. The check is 2 (the kit's heaviest) so it reads on the green; the dash is its length. */
 .tick { width: var(--tap); height: var(--tap); display: grid; place-items: center; }
 .tk { width: 30px; height: 30px; overflow: visible; }
-.tk circle { fill: transparent; stroke: var(--ring); stroke-width: 1.8; transition: fill var(--t-press) var(--ease), stroke var(--t-press) var(--ease); }
-.tk path { fill: none; stroke: var(--on-good); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset var(--t-exit) var(--ease-out); }
+.tk circle { fill: transparent; stroke: var(--ring); stroke-width: 1.75; transition: fill var(--t-press) var(--ease), stroke var(--t-press) var(--ease); }
+.tk path { fill: none; stroke: var(--on-good); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 11; stroke-dashoffset: 11; transition: stroke-dashoffset var(--t-exit) var(--ease-out); }
 .set-row.done .tk circle { fill: var(--good); stroke: var(--good); }
 .set-row.done .tk path { stroke-dashoffset: 0; }
 .set-row.shake { animation: shake var(--t-move) var(--ease); }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .add-set { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); border-radius: var(--r-2); color: var(--ink2); font-weight: 600; font-size: 15px; }
 .add-set:active { background: var(--card); }
-.add-set .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+.add-set .ic { width: 16px; height: 16px; stroke-width: 1.75; }
 
 /* A closed exercise: a raised card, photo, name, its rest in blue, target and last time, a chevron.
    The whole card opens it (one stretched button); the rest timer sits above that and changes the rest. */
@@ -267,7 +268,7 @@ button.card:active { background: var(--card2); }
 .ex-sub .rest-chip { position: relative; z-index: 1; height: auto; padding: 0; gap: 5px; font-size: 14px; vertical-align: top; }
 .ex-sub .rest-chip .ic { width: 14px; height: 14px; }
 .donec { display: inline-flex; align-items: center; gap: 4px; color: var(--good); font-weight: 600; }
-.donec .ic { width: 14px; height: 14px; stroke-width: 2.6; }
+.donec .ic { width: 14px; height: 14px; stroke-width: 1.75; }
 .ex.shut > .ic { color: var(--ink3); width: 18px; height: 18px; }
 .ex.shut + .a-foot, .ex.open + .a-foot { margin-top: 0; }
 
@@ -363,7 +364,8 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 .r-name { flex: 1; display: grid; min-width: 0; }
 .r-name b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stepper { display: inline-flex; align-items: center; background: var(--card2); border-radius: var(--r-2); }
-.stepper button { width: 32px; height: 34px; font-size: 18px; color: var(--ink2); }
+.stepper button { width: 32px; height: 34px; font-size: 18px; color: var(--ink2); display: grid; place-items: center; }
+.stepper button .ic { width: 16px; height: 16px; }
 .stepper b { min-width: 20px; text-align: center; }
 .r-tools { display: inline-flex; }
 
@@ -372,8 +374,8 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 .summary h1 { font-family: var(--cond); font-size: 40px; line-height: 1; margin: 16px 0 6px; }
 .summary .stats3 { text-align: left; margin-top: 20px; }
 .done-mark { width: 64px; height: 64px; border-radius: 50%; background: var(--good); color: var(--on-good); display: grid; place-items: center; margin: 0 auto; }
-/* The check draws once, as a set's tick does. */
-.done-mark .ic { width: 32px; height: 32px; stroke-width: 2.4; stroke-dasharray: 20; animation: draw 300ms var(--ease-out) 150ms backwards; }
+/* The check draws once, as a set's tick does. The hero mark: 2, the kit's heaviest. */
+.done-mark .ic { width: 32px; height: 32px; stroke-width: 2; stroke-dasharray: 20; animation: draw 300ms var(--ease-out) 150ms backwards; }
 @keyframes draw { from { stroke-dashoffset: 20; } }
 .prs { text-align: left; }
 .prs-title { display: flex; align-items: center; gap: 8px; color: var(--gold); font-weight: 600; margin: 0 0 8px; }
@@ -436,7 +438,7 @@ body:has(.resume:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--saf
 .sheet-head { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin: 0 0 12px; flex: none; }
 .sheet-head .sheet-title { flex: 1; min-width: 0; margin: 0; }
 .sheet-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin-right: -4px; border-radius: var(--r-pill); background: var(--pill); color: var(--ink2); }
-.sheet-x .ic { width: 16px; height: 16px; stroke-width: 2.6; }
+.sheet-x .ic { width: 16px; height: 16px; stroke-width: 1.75; }
 .sheet-title { font-weight: 600; font-size: 17px; line-height: 1.25; margin: 4px 0 12px; }
 .sheet-text { color: var(--ink2); margin: -4px 0 16px; }
 .menu { display: grid; background: var(--card2); border-radius: var(--r-2); overflow: hidden; }
@@ -521,7 +523,7 @@ a.btn { text-decoration: none; color: inherit; }
 .glyph { display: grid; place-items: center; color: var(--ink3); }
 .glyph .ic { width: 20px; height: 20px; }
 .downc { font-style: normal; font-weight: 700; color: var(--ink2); margin-right: 2px; }
-.ic.upc { width: 14px; height: 14px; color: var(--ink); stroke-width: 2.6; }
+.ic.upc { width: 14px; height: 14px; color: var(--ink); stroke-width: 1.75; }
 .ic.sep { width: 12px; height: 12px; color: var(--ink3); }
 
 /* today */
@@ -544,7 +546,7 @@ a.btn { text-decoration: none; color: inherit; }
 .chain { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; }
 .link-chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: var(--r-2); background: var(--card); color: var(--ink2); font-size: 15px; }
 .link-chip.next { background: none; box-shadow: inset 0 0 0 1.5px var(--edge); color: var(--ink); font-weight: 600; }
-.link-chip .ic { width: 14px; height: 14px; color: var(--good); stroke-width: 3; }
+.link-chip .ic { width: 14px; height: 14px; color: var(--good); stroke-width: 1.75; }
 .days { display: flex; justify-content: space-between; gap: 4px; }
 .day { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); color: var(--ink2); font-weight: 600; font-size: 15px; position: relative; }
 .day.on { background: var(--ink-solid); border-color: var(--ink-solid); color: var(--bg); }
@@ -567,7 +569,10 @@ a.btn { text-decoration: none; color: inherit; }
 .r-ctl { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0 52px; }
 .stepper small { color: var(--ink2); font-size: 13px; margin: 0 2px 0 4px; }
 .range select { height: 34px; border: 0; border-radius: var(--r-2); padding: 0 34px 0 14px; font-weight: 600; font-size: 16px;
-  background: var(--card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239097A0' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 14px; }
+  background: var(--card2); }
+.range { position: relative; }
+/* The select's chevron is the kit's chev-down from the sprite, laid over the select; taps go through. */
+.range .sel-chev { position: absolute; right: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px; color: #9097A0; pointer-events: none; }
 .range select:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--edge); }
 
 /* active workout */

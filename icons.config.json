@@ -1,0 +1,13 @@
+{
+  "source": "../kit-icons/icons.svg",
+  "blocks": [
+    { "file": "app/index.html", "format": "sprite", "ids": {
+      "i-dumbbell": "dumbbell", "i-clock": "clock", "i-list": "list", "i-user": "user", "i-plus": "plus",
+      "i-check": "check", "i-back": "chev-left", "i-down": "chev-down", "i-more": "more", "i-search": "search",
+      "i-timer": "timer", "i-trophy": "trophy", "i-x": "close", "i-up-arrow": "arrow-up", "i-minus": "minus",
+      "i-play": "play", "i-video": "video", "i-grip": "grip", "i-chev": "chev-right"
+    } },
+    { "file": "app/app.js", "format": "js", "names": ["cooked"] }
+  ],
+  "scan": ["app/index.html", "app/app.js"]
+}
