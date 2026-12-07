@@ -45,7 +45,10 @@ for (const b of cfg.blocks || []) {
   const text = readFileSync(file, 'utf8');
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(eol);
-  const i = lines.findIndex((l) => l.includes('kit:begin')), j = lines.findIndex((l) => l.includes('kit:end'));
+  // A marker line is a comment that ENDS with the marker (<!-- … kit:begin -->, // kit:begin, {/* kit:begin */}),
+  // so prose that mentions the words elsewhere can't be taken for it.
+  const marker = (w) => new RegExp(String.raw`^\s*(<!--|\/\/|\/\*|\{\/\*).*\bkit:` + w + String.raw`\s*(-->|\*\/\}|\*\/)?\s*$`);
+  const i = lines.findIndex((l) => marker('begin').test(l)), j = lines.findIndex((l) => marker('end').test(l));
   if (i < 0 || j < i) { fail(`${b.file}: no kit:begin / kit:end block`); continue; }
   const indent = (lines[i].match(/^\s*/) || [''])[0];
   if (!have) continue;
@@ -67,7 +70,8 @@ for (const f of cfg.scan || []) {
   const text = readFileSync(resolve(ROOT, f), 'utf8');
   const skip = [];
   // kit blocks
-  const bi = text.indexOf('kit:begin'), bj = text.indexOf('kit:end');
+  const mb = text.match(/^[ \t]*(<!--|\/\/|\/\*|\{\/\*).*\bkit:begin[ \t]*(-->|\*\/\}|\*\/)?[ \t]*\r?$/m), me = text.match(/^[ \t]*(<!--|\/\/|\/\*|\{\/\*).*\bkit:end[ \t]*(-->|\*\/\}|\*\/)?[ \t]*\r?$/m);
+  const bi = mb ? mb.index : -1, bj = me ? me.index : -1;
   if (bi >= 0 && bj > bi) skip.push([bi, bj]);
   // data-art elements, to their matching close tag
   for (const m of text.matchAll(/<(svg|symbol|g|defs|div|section|span)\b[^>]*\bdata-art\b[^>]*>/g)) {
