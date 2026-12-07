@@ -303,10 +303,19 @@ await page.reload();
 await page.waitForSelector('.ex');
 ok(await page.evaluate(() => JSON.parse(localStorage.getItem('lift.v1')).active.exercises.flatMap((x) => x.sets).filter((s) => s.done).length) === 3 && (await page.textContent('#a-vol')) === '1,540 kg', 'reload keeps ticked sets');
 
-// Finish
+// Finish, from a few screens deep: minimise, open a past workout in History, come back through the
+// resume bar. The history steps back to the summary used to pop the summary too and land on Today.
+await page.click('[data-min]');
+await page.click('[data-tab="history"]');
+await page.locator('.card.wk').first().click();
+await page.waitForSelector('[data-wmenu]');
+await page.click('#resume');
+await page.waitForSelector('.ex');
 await page.click('[data-finish]');
 await page.click('[data-yes]');
 await page.waitForSelector('.summary');
+await page.waitForTimeout(700);
+ok(await page.locator('.summary').count() === 1 && await page.locator('#tabs').isHidden(), 'finishing from deep in History stays on the summary');
 ok((await page.locator('.prs').textContent().catch(() => '')).includes('Bench Press'), 'summary shows a bench record');
 const nt = (await page.locator('.nt').textContent().catch(() => '')).replace(/\s+/g, ' ');
 ok(nt.includes('97.5 → 100 kg'), `next time: bench 97.5 → 100 kg (${nt.trim()})`);

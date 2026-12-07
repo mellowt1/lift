@@ -244,9 +244,13 @@ function go(v, count = true) {
 function back() {
   if (stack.length) history.back();
 }
-addEventListener('popstate', () => {
-  if (!stack.length) return;
-  stack.pop();
+// Every pushed entry carries its depth (n), so a step back trims the stack to that depth. A jump
+// Lift makes itself (Finish going back to the summary, a tab switch) has already set the stack, so
+// its popstate finds nothing to trim: it no longer pops the summary it just put there.
+addEventListener('popstate', (e) => {
+  const n = Number.isInteger(e.state?.n) ? e.state.n : stack.length - 1;
+  if (stack.length <= n || !stack.length) return;
+  stack.length = Math.max(n, 0);
   render();
   scrollTo(0, cur().y || 0);
 });
