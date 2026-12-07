@@ -71,6 +71,60 @@ addEventListener('pagehide', flushSave);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 navigator.storage?.persist?.().catch(() => {});
 
+/* Views: which screens and sheets get opened, counted on this phone per day and sent to paul-hub
+ * in one small beacon when the app is hidden (POST /api/views/:code, text/plain, no preflight).
+ * Names only, never content. Nothing is sent without a code, so other people's phones send nothing.
+ * Counts wait in localStorage until a beacon is queued; at most 60 names a day, 8 days kept.
+ *
+ *   Views.view('sheet:edit')   count one opening
+ *   Views.flush()              send what is waiting now (called on hide)
+ *
+ * ADAPT per app: APP, the storage KEY's prefix, hub() (the hub base URL the app already uses),
+ * code() (the code the app already has, or '' when it has none), who() ('' except Kitchen). */
+const Views = (() => {
+  const APP = 'lift';                        // todo | morning | lift | kitchen | feeling | door
+  const KEY = APP + '.views';                // apps on one origin share localStorage: keep the app in the key
+  const hub = () => HUB;
+  const code = () => db.settings.hub || '';  // the app's own code; '' = send nothing
+  const who = () => '';
+  const MAX_NAMES = 60, KEEP_DAYS = 8;
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+  function view(name) {
+    if (!/^[a-z0-9][a-z0-9:._-]{0,39}$/.test(name)) return;
+    const all = load(), d = today(), day = all[d] || (all[d] = {});
+    if (!(name in day) && Object.keys(day).length >= MAX_NAMES) return;
+    day[name] = Math.min((day[name] || 0) + 1, 2000);
+    const keep = Object.keys(all).sort().slice(-KEEP_DAYS);
+    save(Object.fromEntries(keep.map((k) => [k, all[k]])));
+  }
+  function flush() {
+    const c = code(), days = load();
+    if (!c || !Object.keys(days).length || !navigator.sendBeacon) return;
+    const body = JSON.stringify(who() ? { app: APP, who: who(), days } : { app: APP, days });
+    try { if (navigator.sendBeacon(`${hub()}/api/views/${encodeURIComponent(c)}`, new Blob([body], { type: 'text/plain' }))) save({}); } catch {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush(); else view('open');
+  });
+  view('open');
+  return { view, flush };
+})();
+/* What Lift counts (2026-12-07, for the apps review):
+ *   open                              the app opened or came back on screen (Views itself)
+ *   today, routines, history, profile a tab tapped (switchTab)
+ *   workout, routine, exercise, exercises, workout-detail, find
+ *                                     a screen opened with go() (the workout is view "active");
+ *                                     reopening on a running workout at launch is only "open"
+ *   summary                           the summary after Finish (finishWorkout)
+ *   sheet:<name>                      a sheet opened with a name (openSheet's `name`): peek, pick, replace,
+ *                                     new-exercise, edit-exercise, reorder, add-routine, set-menu, rest,
+ *                                     exercise-menu, make-next, routine-menu, workout-menu, custom-menu,
+ *                                     add-to-routine. OK and confirm boxes have none and are not counted. */
+const VIEW_NAME = { active: 'workout', workoutDetail: 'workout-detail' };
+const viewName = (v) => VIEW_NAME[v] || v;
+
 const unit = () => db.settings.unit;
 
 // ---------- exercises ----------
@@ -179,7 +233,8 @@ const roots = { today: { view: 'today' }, routines: { view: 'routines' }, histor
 let stack = [];
 const cur = () => stack[stack.length - 1] || roots[tab];
 
-function go(v) {
+function go(v, count = true) {
+  if (count) Views.view(viewName(v.view));
   cur().y = scrollY;
   stack.push(v);
   history.pushState({ n: stack.length }, '');
@@ -197,6 +252,7 @@ addEventListener('popstate', () => {
 });
 function switchTab(t) {
   if (t === tab && !stack.length) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  Views.view(t);
   cur().y = scrollY;
   const n = stack.length;
   stack = [];
@@ -246,7 +302,8 @@ $('#resume').addEventListener('click', () => go({ view: 'active' }));
 // ---------- sheets ----------
 // A kit timing in ms, read from the stylesheet (reduced motion changes them there).
 const ms = (v) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v)) || 0;
-function openSheet(inner, { tall = false, onClose } = {}) {
+function openSheet(inner, { tall = false, onClose, name } = {}) {
+  if (name) Views.view('sheet:' + name);
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="scrim"></div><div class="sheet${tall ? ' tall' : ''}" role="dialog" aria-modal="true"><div class="grab"></div>${inner}</div>`;
@@ -319,9 +376,10 @@ function swipeToClose(sheet, scrim, close) {
 }
 
 // A short menu. It closes with the round close in its head, a tap outside it or a pull down.
-function actionSheet(title, items) {
+// `name` is what Views counts it as (sheet:<name>), never the title: that can be Paul's own words.
+function actionSheet(title, items, name) {
   const s = openSheet(`${title ? `<p class="sheet-title">${esc(title)}</p>` : ''}
-    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('')}</div>`);
+    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('')}</div>`, { name });
   s.el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -377,7 +435,7 @@ function peekExercise(id, { multi, picked, onPick }) {
       ${howToHtml(e, info)}
     </div>
     <div class="row2 peek-go"><button class="btn soft" data-no>Back</button>
-      <button class="btn primary" data-yes>${!multi ? 'Use this' : on ? 'Remove' : 'Add'}</button></div>`, { tall: true });
+      <button class="btn primary" data-yes>${!multi ? 'Use this' : on ? 'Remove' : 'Add'}</button></div>`, { tall: true, name: 'peek' });
   s.el.addEventListener('click', (ev) => {
     const flip = ev.target.closest('[data-flip]');
     if (flip) { tapFlip(flip); return; }
@@ -419,7 +477,7 @@ function pickExercises({ multi = true, title = 'Add exercises', onDone }) {
     <label class="search">${icon('search')}<input type="search" placeholder="Search ${exMap.size} exercises" data-q autocomplete="off"></label>
     <div class="chipbox" data-chips>${muscleChips('', 'm')}</div>
     <div class="pick-list" data-list></div>
-    ${multi ? '<button class="btn primary block pick-go" data-go disabled>Add exercises</button>' : ''}`, { tall: true });
+    ${multi ? '<button class="btn primary block pick-go" data-go disabled>Add exercises</button>' : ''}`, { tall: true, name: multi ? 'pick' : 'replace' });
   const list = $('[data-list]', s.el);
   const draw = () => {
     const words = searchWords(q);
@@ -487,7 +545,7 @@ function editCustom(ex, onSaved) {
     <div class="field"><span>Log it as</span>
       <div class="seg" data-kind>${[['wr', 'Weight × reps'], ['r', 'Reps'], ['t', 'Time']].map(([k, l]) => `<button data-k="${k}" class="${k === e.kind ? 'on' : ''}"${ex ? ' disabled' : ''}>${l}</button>`).join('')}</div>
     </div>
-    <button class="btn primary block" data-save>Save</button>`);
+    <button class="btn primary block" data-save>Save</button>`, { name: ex ? 'edit-exercise' : 'new-exercise' });
   let kind = e.kind;
   const name = $('[data-name]', s.el);
   if (!ex) setTimeout(() => name.focus(), 260);
@@ -911,7 +969,7 @@ $('#view').addEventListener('click', (e) => {
     const list = db.routines, k = Math.max(0, list.indexOf(next()));
     const left = [...list.slice(k), ...list.slice(0, k)].filter((r) => !ids.includes(r.id));
     if (!left.length) { toast('Every routine is in this workout'); return; }
-    actionSheet('Add a routine', left.map((r) => ({ label: `${r.name} · ${r.items.length} exercise${r.items.length === 1 ? '' : 's'}`, fn: () => addRoutineToActive(r) })));
+    actionSheet('Add a routine', left.map((r) => ({ label: `${r.name} · ${r.items.length} exercise${r.items.length === 1 ? '' : 's'}`, fn: () => addRoutineToActive(r) })), 'add-routine');
     return;
   }
   if (t.closest('[data-discard]')) {
@@ -954,7 +1012,7 @@ $('#view').addEventListener('click', (e) => {
       { label: 'Drop set', fn: setType('d') },
       { label: 'Failure set', fn: setType('f') },
       { label: 'Remove set', danger: true, fn: () => { ex.sets.splice(j, 1); if (!ex.sets.length) ex.sets.push(newSet()); save(); rerender(); } },
-    ]);
+    ], 'set-menu');
     return;
   }
   if (t.closest('[data-restpick]')) {
@@ -962,7 +1020,7 @@ $('#view').addEventListener('click', (e) => {
     actionSheet(`Rest after each ${getEx(ex.exId).name} set`, opts.map((sec) => ({
       label: (sec ? fmtClock(sec) : 'Off') + (sec === ex.rest ? '  ✓' : ''),
       fn: () => { ex.rest = sec; db.restFor[ex.exId] = sec; save(); rerender(); },
-    })));
+    })), 'rest');
     return;
   }
   if (t.closest('[data-sug]')) { toast(sugWhy(ex)); return; }
@@ -973,7 +1031,7 @@ $('#view').addEventListener('click', (e) => {
     if (!ex.note && !ex.noting) items.push({ label: 'Add a note', fn: () => { ex.noting = true; rerender(); document.querySelectorAll('[data-ei]')[i]?.querySelector('[data-note]')?.focus(); } });
     items.push({ label: 'Replace exercise', fn: () => pickExercises({ multi: false, title: 'Replace with', onDone: ([id]) => { ex.exId = id; ex.rest = db.restFor[id] ?? ex.rest; save(); rerender(); } }) });
     items.push({ label: 'Remove exercise', danger: true, fn: () => { list.splice(i, 1); save(); rerender(); } });
-    actionSheet(getEx(ex.exId).name, items);
+    actionSheet(getEx(ex.exId).name, items, 'exercise-menu');
   }
 });
 
@@ -1103,7 +1161,7 @@ function reorderSheet(list, sub, onChange) {
       const e = getEx(x.exId);
       return `<div class="ro-row" data-k="${k}">${thumb(e)}<span class="ro-txt"><b>${esc(e.name)}</b><small>${esc(sub(x))}</small></span>${icon('grip', 'grip')}</div>`;
     }).join('')}</div>
-    <button class="btn primary block" data-done>Done</button>`);
+    <button class="btn primary block" data-done>Done</button>`, { name: 'reorder' });
   s.el.addEventListener('click', (e) => { if (e.target.closest('[data-done]')) s.close(); });
   dragSort($('[data-rolist]', s.el), (from, to) => {
     const [x] = list.splice(from, 1);
@@ -1182,6 +1240,7 @@ async function finishWorkout() {
   stopRest();
   keepAwake(false);
   const n = stack.length;
+  Views.view('summary');
   stack = [{ view: 'summary', id: wk.id }];
   tab = 'today';
   if (n > 1) history.go(-(n - 1));
@@ -1279,7 +1338,7 @@ $('#view').addEventListener('click', (e) => {
     actionSheet('Make this one next', [...db.routines.map((x) => ({
       label: x.name + (x === r ? '  ✓' : ''),
       fn: () => { db.plan.pick = x.id; save(); rerender(); },
-    })), ...(isOn('extras') ? db.extras : []).map((x) => ({ label: `Start ${x.name}`, fn: () => startExtra(x) }))]);
+    })), ...(isOn('extras') ? db.extras : []).map((x) => ({ label: `Start ${x.name}`, fn: () => startExtra(x) }))], 'make-next');
     return;
   }
   const day = t.closest('[data-day]');
@@ -1359,7 +1418,7 @@ $('#view').addEventListener('click', (e) => {
     if (i < list.length - 1) items.push({ label: 'Move down', fn: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; save(); rerender(); } });
     items.push({ label: 'Duplicate', fn: () => { list.splice(i + 1, 0, { ...structuredClone(r), id: uid(), name: r.name + ' copy' }); save(); rerender(); } });
     items.push({ label: 'Delete routine', danger: true, fn: () => confirmBox(`Delete ${r.name}?`, 'Past workouts stay in History.', 'Delete', true).then((ok) => { if (ok) { db.routines = list.filter((x) => x !== r); if (db.plan.pick === r.id) db.plan.pick = null; save(); rerender(); } }) });
-    actionSheet(r.name, items);
+    actionSheet(r.name, items, 'routine-menu');
   }
 });
 
@@ -1582,7 +1641,7 @@ $('#view').addEventListener('click', (e) => {
       { label: 'Repeat this workout', fn: () => startWorkout({ name: wk.name, items: wk.exercises.map((ex) => ({ exId: ex.exId, types: ex.sets.map((x) => x.type) })), routineId: wk.routineId, routineIds: wk.routineIds || (wk.routineId ? [wk.routineId] : []) }) },
       { label: 'Save as routine', fn: () => saveAsRoutine(wk) },
       { label: 'Delete workout', danger: true, fn: () => confirmBox('Delete this workout?', 'This can’t be undone.', 'Delete', true).then((ok) => { if (ok) { db.workouts = db.workouts.filter((w) => w !== wk); save(); back(); } }) },
-    ]);
+    ], 'workout-menu');
   }
 });
 
@@ -1695,7 +1754,7 @@ $('#view').addEventListener('click', (e) => {
     const used = db.workouts.some((wk) => wk.exercises.some((x) => x.exId === ex.id)) || db.routines.some((r) => r.items.some((it) => it.exId === ex.id));
     const items = [{ label: 'Edit exercise', fn: () => editCustom(ex, () => rerender()) }];
     if (!used) items.push({ label: 'Delete exercise', danger: true, fn: () => { db.custom = db.custom.filter((c) => c !== ex); save(); buildExMap(); back(); } });
-    actionSheet(ex.name, items);
+    actionSheet(ex.name, items, 'custom-menu');
   }
 });
 
@@ -1778,7 +1837,7 @@ function addToRoutine(exId, onAdded) {
         rerender();
       },
     };
-  }));
+  }), 'add-to-routine');
 }
 
 function findRow(e, why = '') {
@@ -2460,7 +2519,7 @@ if (db.active?.rest && db.active.rest.end > Date.now()) { rest.end = db.active.r
 takeCode();
 history.replaceState({ n: 0 }, '');
 render();
-if (db.active) go({ view: 'active' });
+if (db.active) go({ view: 'active' }, false); // back on the running workout: Views counts this as "open"
 // Send on open when something is waiting or the hub has not heard for a while, once names are loaded.
 loadExdb().then(() => { if (db.settings.hub && !db.active && (db.sync?.dirty || Date.now() - (db.sync?.at || 0) > 6 * 3600e3)) syncSoon(800); });
 warmPhotos();

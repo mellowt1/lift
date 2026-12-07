@@ -60,10 +60,22 @@ const watch = (page) => {
   page.on('response', (r) => { if (r.status() === 404 && process.env.DEBUG) console.log('404', r.url()); });
   page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|jsdelivr|ERR_/.test(m.text())) errors.push(m.text()); });
 };
+// Views (app.js) sends its counts with navigator.sendBeacon whenever the page is hidden, and a reload
+// hides it. A check must never reach the real paul-hub, and a beacon can slip past page.route: the
+// beacon stays on the page instead (window.__beacons), and /api/views is answered here as well.
+const beacons = [];
+async function noBeacons(ctx) {
+  await ctx.addInitScript(() => {
+    window.__beacons = [];
+    Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: (url) => { window.__beacons.push(String(url)); return true; } });
+  });
+  await ctx.route('https://paul-hub.paul-o-a04.workers.dev/api/views/**', (route) => { beacons.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
+}
 
 // First launch: nothing saved yet.
 {
   const ctx = await browser.newContext(ctxOpts);
+  await noBeacons(ctx);
   const page = await ctx.newPage();
   watch(page);
   await page.goto(URL_);
@@ -74,6 +86,7 @@ const watch = (page) => {
 }
 
 const ctx = await browser.newContext(ctxOpts);
+await noBeacons(ctx);
 const page = await ctx.newPage();
 watch(page);
 
@@ -504,6 +517,10 @@ await page.waitForSelector('[data-bars] svg');
 await page.screenshot({ path: out + '12-profile.png' });
 // Features switched off in app.js (const OFF) must not show.
 if (/const OFF = new Set\(\[[^\]]*'hr'/.test(readFileSync(new URL('../app/app.js', import.meta.url), 'utf8'))) ok(!(await page.locator('[data-hron]').count()), 'heart rate off: Profile has no Heart rate settings');
+// Views: the Profile tab just tapped is counted, under names only.
+const views = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lift.views') || '{}')).pop() || {});
+ok(views.profile >= 1 && Object.keys(views).every((k) => /^[a-z0-9][a-z0-9:._-]{0,39}$/.test(k)), 'views: the Profile tab is counted, names only: ' + Object.keys(views).join(' '));
+ok(!beacons.length, 'views: no beacon reached a network route');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 ok(!overflow, 'no sideways scroll');
 ok(!errors.length, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

@@ -12,6 +12,9 @@ else it stays. It never goes down. Profile → Import from Hevy reads Hevy's wor
   Its `REF` map links each built-in to a free-exercise-db entry for photos and steps.
 - `app/exdb.json` is free-exercise-db (public domain), trimmed by `node scripts/build-exdb.mjs exercises.json`.
   Photos are not in the repo: they load from jsDelivr pinned to `EXDB_COMMIT` and the service worker keeps them.
+- Views (2026-12-07): which tabs, screens and sheets get opened, by name only, counted per day in `lift.views`
+  and sent to paul-hub in one beacon when the app is hidden (`POST /api/views/:code`), only with a code.
+  The names are listed in `app/app.js` under the Views block.
 - `npm test` runs the logic tests. `npm run serve` serves on :8080 (`PORT=8093` to pick another),
   then `npm run check` drives the app in a phone-sized browser (`ENGINE=webkit`) and writes screenshots/.
 - Bump `CACHE` in `app/sw.js` on every release. `PHOTOS` only changes with `EXDB_COMMIT`.
