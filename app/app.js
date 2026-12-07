@@ -383,7 +383,7 @@ function swipeToClose(sheet, scrim, close) {
 // `name` is what Views counts it as (sheet:<name>), never the title: that can be Paul's own words.
 function actionSheet(title, items, name) {
   const s = openSheet(`${title ? `<p class="sheet-title">${esc(title)}</p>` : ''}
-    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('')}</div>`, { name });
+    <div class="menu">${items.map((it, i) => `<button data-i="${i}" class="${it.danger ? 'danger' : ''}"${it.on ? ' aria-current="true"' : ''}>${esc(it.label)}${it.on ? icon('check', 'menu-ck') : ''}</button>`).join('')}</div>`, { name });
   s.el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -789,14 +789,8 @@ function shortSet(s, kind) {
   if (kind === 'wr') return `${fmtW(s.w || 0, unit())} × ${s.r ?? 0}`;
   return setText(s, kind);
 }
-// The tick is the kit's "cooked" glyph drawn as real children, so app.css styles its circle and its
-// check apart (an empty ring; done, a filled disc and a check that draws). Generated: npm run icons-check -- --fix
-const KIT_ICONS = {
-// kit:begin
-  'cooked': '<circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/>',
-// kit:end
-};
-const TICK = `<svg class="tk" viewBox="0 0 24 24" aria-hidden="true">${KIT_ICONS.cooked}</svg>`;
+// The tick: a ring drawn by app.css (.tk, not a glyph) holding the kit's check, which draws when done.
+const TICK = `<span class="tk" aria-hidden="true">${icon('check', 'tk-ck')}</span>`;
 
 function setRow(ex, s, j, prev, kind, rec) {
   let n = 0;
@@ -1029,7 +1023,7 @@ $('#view').addEventListener('click', (e) => {
   if (t.closest('[data-restpick]')) {
     const opts = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
     actionSheet(`Rest after each ${getEx(ex.exId).name} set`, opts.map((sec) => ({
-      label: (sec ? fmtClock(sec) : 'Off') + (sec === ex.rest ? '  ✓' : ''),
+      label: sec ? fmtClock(sec) : 'Off', on: sec === ex.rest,
       fn: () => { ex.rest = sec; db.restFor[ex.exId] = sec; save(); rerender(); },
     })), 'rest');
     return;
@@ -1279,7 +1273,7 @@ function itemLine(it, done) {
   const [lo, hi] = rangeOf(it);
   const sug = nextFor(it.exId, lo, hi, done);
   const right = sug
-    ? `${sug.up ? icon('up-arrow', 'upc') : sug.back ? '<i class="downc" aria-label="Lower after a break">↓</i>' : ''}<b>${fmtW(sug.w, unit())}</b><small>${unit()}</small>`
+    ? `${sug.up ? icon('up-arrow', 'upc') : sug.back ? `<i class="downc" aria-label="Lower after a break">${icon('up-arrow')}</i>` : ''}<b>${fmtW(sug.w, unit())}</b><small>${unit()}</small>`
     : `<small>${lo ? 'new' : ''}</small>`;
   return `<button class="t-row" data-open="${it.exId}">
     ${thumb(e)}
@@ -1347,7 +1341,7 @@ $('#view').addEventListener('click', (e) => {
   if (t.closest('[data-editnext]')) { go({ view: 'routine', draft: structuredClone(r) }); return; }
   if (t.closest('[data-pick]')) {
     actionSheet('Make this one next', [...db.routines.map((x) => ({
-      label: x.name + (x === r ? '  ✓' : ''),
+      label: x.name, on: x === r,
       fn: () => { db.plan.pick = x.id; save(); rerender(); },
     })), ...(isOn('extras') ? db.extras : []).map((x) => ({ label: `Start ${x.name}`, fn: () => startExtra(x) }))], 'make-next');
     return;
@@ -1838,7 +1832,7 @@ function addToRoutine(exId, onAdded) {
   actionSheet(`Add ${e.name} to`, db.routines.map((r) => {
     const has = r.items.some((it) => it.exId === exId);
     return {
-      label: r.name + (has ? '  ✓' : ''),
+      label: r.name, on: has,
       fn: () => {
         if (has) { toast(`Already in ${r.name}`); return; }
         r.items.push({ exId, sets: 3, ...(e.kind === 'wr' ? { lo: DEFAULT_RANGE[0], hi: DEFAULT_RANGE[1] } : {}) });
